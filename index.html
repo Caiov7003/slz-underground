@@ -14,12 +14,16 @@
   <!-- Área onde o Three.js desenha o jogo -->
   <canvas id="jogo"></canvas>
 
-  <!-- HUD: informações por cima do jogo -->
-  <div id="hud">
+  <!-- HUD: informações por cima da corrida -->
+  <div id="hud" hidden>
     <div class="painel local">
-      <span class="rotulo">São Luís · MA</span>
+      <span class="rotulo"><span id="bairro">São Marcos</span> · São Luís</span>
       <strong id="trecho">Av. Litorânea</strong>
       <span class="distancia"><span id="distancia">0,00</span> km</span>
+    </div>
+
+    <div class="painel painel-mapa">
+      <canvas id="minimapa" width="220" height="180" aria-label="Minimapa"></canvas>
     </div>
 
     <div class="painel painel-corrida">
@@ -42,25 +46,59 @@
     </div>
   </div>
 
-  <!-- Tela de início e de pausa -->
-  <div id="menu">
-    <div class="menu-caixa">
+  <!-- Menu principal, por cima do cenário 3D -->
+  <div id="menu" class="tela-menu">
+    <header>
       <h1>SLZ <em>Underground</em></h1>
-      <p class="subtitulo">Madrugada na Litorânea</p>
-      <ul>
-        <li><span><kbd>W</kbd> <kbd>↑</kbd></span> Acelerar</li>
-        <li><span><kbd>S</kbd> <kbd>↓</kbd></span> Frear / ré</li>
-        <li><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span> Virar</li>
-        <li><span><kbd>Shift</kbd></span> Nitro</li>
-        <li><span><kbd>P</kbd> <kbd>Esc</kbd></span> Pausar</li>
-      </ul>
-      <button id="botao-iniciar" type="button">Dar partida</button>
+      <p class="subtitulo">Madrugada em São Luís</p>
+    </header>
+
+    <nav class="coluna">
+      <button id="botao-correr" class="botao principal" type="button">Correr</button>
+      <button id="botao-sair" class="botao" type="button">Sair do jogo</button>
       <p id="aviso-erro" hidden></p>
+    </nav>
+
+    <section class="oficina" aria-label="Personalização">
+      <h2>Pintura</h2>
+      <div id="cores-pintura" class="amostras"></div>
+      <h2>Neon</h2>
+      <div id="cores-neon" class="amostras"></div>
+    </section>
+
+    <footer>
+      <span><kbd>WASD</kbd> / <kbd>setas</kbd> dirigir</span>
+      <span><kbd>Espaço</kbd> freio de mão</span>
+      <span><kbd>Shift</kbd> nitro</span>
+      <span><kbd>P</kbd> / <kbd>Esc</kbd> pausar</span>
+      <span><kbd>F11</kbd> tela cheia</span>
+    </footer>
+  </div>
+
+  <!-- Pausa -->
+  <div id="pausa" class="tela-cheia" hidden>
+    <div class="caixa">
+      <h2>Pausado</h2>
+      <button id="botao-continuar" class="botao principal" type="button">Continuar</button>
+      <button id="botao-menu" class="botao" type="button">Menu principal</button>
     </div>
   </div>
 
-  <!-- Three.js via CDN (versão fixa, script clássico: funciona até abrindo o arquivo direto) -->
+  <!-- Saída (quando o navegador não permite fechar a aba) -->
+  <div id="despedida" class="tela-cheia" hidden>
+    <div class="caixa">
+      <h2>Até a próxima corrida</h2>
+      <p>Para fechar o jogo, use <kbd>Ctrl</kbd> + <kbd>W</kbd>.</p>
+      <button id="botao-voltar" class="botao" type="button">Voltar ao menu</button>
+    </div>
+  </div>
+
+  <!-- Three.js via CDN (scripts clássicos: funciona até abrindo o arquivo direto) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/mapa.js"></script>
+  <script src="js/carros.js"></script>
+  <script src="js/hud.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

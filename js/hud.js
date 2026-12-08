@@ -1,0 +1,150 @@
+/* =====================================================================
+ * HUD: velocímetro, barra de nitro, nome da rua e minimapa.
+ * O que não muda é desenhado uma vez só e depois apenas copiado.
+ * ===================================================================== */
+(function () {
+  'use strict';
+  const SLZ = window.SLZ;
+  if (!window.THREE) return;
+  const { mapa } = SLZ;
+  const el = (id) => document.getElementById(id);
+
+  const INICIO = Math.PI * 0.75;
+  const VARREDURA = Math.PI * 1.5;
+
+  function telaOculta(largura, altura, desenhar) {
+    const t = document.createElement('canvas');
+    t.width = largura;
+    t.height = altura;
+    desenhar(t.getContext('2d'));
+    return t;
+  }
+
+  // Fundo fixo do velocímetro
+  const face = telaOculta(440, 440, (c) => {
+    c.translate(220, 220);
+    c.lineWidth = 16;
+    c.strokeStyle = 'rgba(255,255,255,0.09)';
+    c.beginPath();
+    c.arc(0, 0, 190, INICIO, INICIO + VARREDURA);
+    c.stroke();
+    c.font = 'bold 22px Orbitron, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let v = 0; v <= 320; v += 20) {
+      const a = INICIO + VARREDURA * (v / 320);
+      const grande = v % 40 === 0;
+      c.strokeStyle = v >= 240 ? '#ff3bd4' : '#a23bff';
+      c.lineWidth = grande ? 5 : 2;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * 172, Math.sin(a) * 172);
+      c.lineTo(Math.cos(a) * (grande ? 154 : 162), Math.sin(a) * (grande ? 154 : 162));
+      c.stroke();
+      if (grande) {
+        c.fillStyle = '#cfe6ff';
+        c.fillText(String(v), Math.cos(a) * 128, Math.sin(a) * 128);
+      }
+    }
+  });
+
+  // Minimapa: as ruas são desenhadas uma única vez
+  const MAPA = { largura: 1040, altura: 640, x0: -520, z0: -330, escala: 0.55 };
+  const ruasDesenhadas = telaOculta(MAPA.largura * MAPA.escala, MAPA.altura * MAPA.escala, (c) => {
+    c.scale(MAPA.escala, MAPA.escala);
+    c.translate(-MAPA.x0, -MAPA.z0);
+    c.lineCap = c.lineJoin = 'round';
+    mapa.ruas.forEach((r, i) => {
+      c.strokeStyle = i === 0 ? '#19c8ff' : '#8f7ad0';
+      c.lineWidth = r.meia * 1.5;
+      c.beginPath();
+      r.pontos.forEach(([x, z], j) => (j ? c.lineTo(x, z) : c.moveTo(x, z)));
+      c.stroke();
+    });
+  });
+
+  function criar() {
+    const mostrador = el('mostrador').getContext('2d');
+    const mini = el('minimapa').getContext('2d');
+    const textos = new Map(); // só mexe no DOM quando o valor muda
+    function escrever(id, valor) {
+      if (textos.get(id) === valor) return;
+      textos.set(id, valor);
+      el(id).textContent = valor;
+    }
+
+    function desenharMostrador(kmh, nitro) {
+      const c = mostrador;
+      const angulo = INICIO + VARREDURA * Math.min(kmh / 320, 1);
+      c.clearRect(0, 0, 440, 440);
+      c.drawImage(face, 0, 0);
+      c.save();
+      c.translate(220, 220);
+      c.strokeStyle = nitro ? '#ff3bd4' : '#19c8ff';
+      c.lineWidth = 16;
+      c.beginPath();
+      c.arc(0, 0, 190, INICIO, angulo);
+      c.stroke();
+      c.rotate(angulo);
+      c.strokeStyle = '#ff2d55';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.moveTo(55, 0);
+      c.lineTo(168, 0);
+      c.stroke();
+      c.restore();
+    }
+
+    function desenharMinimapa(x, z, giro, transito) {
+      const w = mini.canvas.width;
+      const h = mini.canvas.height;
+      const e = MAPA.escala;
+      const px = (x - MAPA.x0) * e;
+      const pz = (z - MAPA.z0) * e;
+      mini.clearRect(0, 0, w, h);
+      mini.save();
+      mini.translate(w / 2 - px, h / 2 - pz);  // jogador sempre no centro
+      mini.drawImage(ruasDesenhadas, 0, 0);
+      mini.fillStyle = '#ff4060';
+      for (const c of transito) {
+        mini.fillRect((c.x - MAPA.x0) * e - 2, (c.z - MAPA.z0) * e - 2, 4, 4);
+      }
+      mini.restore();
+      mini.save();
+      mini.translate(w / 2, h / 2);
+      mini.rotate(-giro);
+      mini.fillStyle = '#ffffff';
+      mini.beginPath();
+      mini.moveTo(0, -10);
+      mini.lineTo(7, 8);
+      mini.lineTo(-7, 8);
+      mini.fill();
+      mini.restore();
+    }
+
+    let espera = 0;
+    let nomeRua = 'Av. Litorânea';
+    return {
+      atualizar(dt, estado, transito, forcar) {
+        espera -= dt;
+        if (espera > 0 && !forcar) return;
+        espera = 1 / 30; // 30 atualizações por segundo bastam
+
+        const kmh = Math.abs(estado.velocidade) * 3.6;
+        desenharMostrador(kmh, estado.nitroAtivo);
+        desenharMinimapa(estado.x, estado.z, estado.giro, transito);
+
+        const rua = mapa.consultar(estado.x, estado.z).rua;
+        if (rua >= 0) nomeRua = mapa.ruas[rua].nome;
+        escrever('trecho', nomeRua);
+        escrever('bairro', mapa.bairro(estado.x, estado.z));
+        escrever('velocidade', String(Math.round(kmh)));
+        escrever('distancia', (estado.distancia / 1000).toFixed(2).replace('.', ','));
+        escrever('nitro-valor', Math.round(estado.nitro * 100) + '%');
+        el('nitro-barra').style.width = (estado.nitro * 100).toFixed(1) + '%';
+        document.body.classList.toggle('nitro-ativo', estado.nitroAtivo);
+      },
+    };
+  }
+
+  SLZ.hud = { criar };
+})();
