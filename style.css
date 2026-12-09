@@ -1,4 +1,8 @@
 /* ===== SLZ Underground — painel tuning noturno, anos 2000 ===== */
+@font-face { font-family: "Orbitron"; font-weight: 500; font-display: swap; src: url("vendor/fonts/orbitron-500.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 700; font-display: swap; src: url("vendor/fonts/orbitron-700.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 900; font-display: swap; src: url("vendor/fonts/orbitron-900.woff2") format("woff2"); }
+
 :root {
   --azul: #19c8ff;
   --roxo: #a23bff;
@@ -201,3 +205,8 @@ kbd {
   .amostras { gap: 6px; }
   .amostra { width: 24px; height: 24px; }
 }
+
+/* ---------- Tuning extra ---------- */
+.botao.tuning { display: block; width: 100%; margin-top: 14px; padding: 10px 12px; font-size: 10px; text-align: center; clip-path: none; }
+.botao.tuning[aria-pressed="true"] { border-color: var(--rosa); background: linear-gradient(90deg, var(--roxo), var(--rosa)); box-shadow: 0 0 16px var(--rosa); }
+.selo { align-self: flex-start; padding: 2px 8px; font-size: 9px; letter-spacing: 0.25em; text-transform: uppercase; background: var(--rosa); color: #fff; }

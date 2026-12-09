@@ -1,0 +1,46 @@
+name: Gerar .exe para Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necessário para publicar a Release
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SLZ-Underground-Windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Publicar Release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${GITHUB_RUN_NUMBER}" dist/*.exe \
+            --target "${GITHUB_SHA}" \
+            --title "SLZ Underground - build ${GITHUB_RUN_NUMBER}" \
+            --notes "Versão portátil (só abrir) e instalador para Windows 64 bits." \
+            --latest

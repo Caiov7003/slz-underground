@@ -1,0 +1,40 @@
+{
+  "name": "slz-underground",
+  "productName": "SLZ Underground",
+  "version": "1.0.0",
+  "description": "Corrida noturna em São Luís (MA)",
+  "author": "Caiov7003",
+  "private": true,
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.slz.underground",
+    "productName": "SLZ Underground",
+    "files": [
+      "index.html",
+      "style.css",
+      "game.js",
+      "electron-main.js",
+      "js/**/*",
+      "vendor/**/*"
+    ],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": {
+      "target": ["portable", "nsis"],
+      "icon": "build/icon.png"
+    },
+    "portable": { "artifactName": "SLZ-Underground-${version}-portatil.exe" },
+    "nsis": {
+      "artifactName": "SLZ-Underground-${version}-instalador.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

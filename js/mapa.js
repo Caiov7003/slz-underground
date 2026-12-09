@@ -1,8 +1,9 @@
 /* =====================================================================
  * MAPA: malha de ruas, cenário e limites de onde o carro pode andar.
  *
- * Mapa inspirado em São Luís (nomes reais, traçado fictício).
- * Eixos: X = leste, -Z = norte (onde fica o mar).
+ * Geografia de São Luís simplificada: os pontos abaixo são latitude e
+ * longitude APROXIMADAS, reduzidas para a escala do jogo (1 m = ~3,3 m).
+ * Eixos: X = leste, -Z = norte (Baía de São Marcos e oceano).
  *
  * Desempenho: a cidade é dividida em blocos de 160 m. Cada bloco vira
  * poucas geometrias prontas, criadas uma única vez no carregamento.
@@ -18,51 +19,84 @@
   const CELULA = 40;          // grade usada para achar ruas próximas
 
   /* ---------------------------------------------------------------
-   * 1. TRAÇADO DAS RUAS (listas de pontos [x, z])
+   * 1. GEOGRAFIA (pares [latitude, longitude])
    * ------------------------------------------------------------- */
-  const zLitoranea = (x) => -270 + 35 * Math.sin(x / 150);
+  const ESCALA = 0.3;
+  const ORIGEM = { lat: -2.505, lon: -44.275 };
+  const projetar = ([lat, lon]) => [
+    (lon - ORIGEM.lon) * 111200 * ESCALA,
+    -(lat - ORIGEM.lat) * 110600 * ESCALA,
+  ];
 
-  function amostrar(de, ate, passo, fn) {
-    const total = Math.round((ate - de) / passo);
-    return Array.from({ length: total + 1 }, (_, i) => fn(de + (i * (ate - de)) / total));
-  }
-
-  function arco(cx, cz, raio, de, ate) {
-    return amostrar(0, 1, 0.125, (t) => {
-      const a = de + (ate - de) * t;
-      return [cx + Math.cos(a) * raio, cz + Math.sin(a) * raio];
-    });
-  }
-
-  function bezier(p0, p1, p2) {
-    return amostrar(0, 1, 1 / 16, (t) => [0, 1].map(
-      (k) => (1 - t) * (1 - t) * p0[k] + 2 * (1 - t) * t * p1[k] + t * t * p2[k]
-    ));
-  }
+  // Contornos de terra firme. Entre os dois passa o Rio Anil.
+  const terras = [
+    // Margem norte: Ponta d'Areia, São Marcos, Calhau, Olho d'Água
+    [
+      [-2.4880, -44.3190], [-2.4850, -44.3125], [-2.4870, -44.3040], [-2.4885, -44.2960],
+      [-2.4868, -44.2880], [-2.4856, -44.2790], [-2.4852, -44.2700], [-2.4838, -44.2610],
+      [-2.4826, -44.2520], [-2.4800, -44.2440], [-2.4765, -44.2360], [-2.4728, -44.2280],
+      [-2.4700, -44.2200], [-2.4690, -44.2140], [-2.5330, -44.2140], [-2.5300, -44.2640],
+      [-2.5165, -44.2750], [-2.5135, -44.2850], [-2.5122, -44.2950], [-2.5100, -44.3030], [-2.5060, -44.3100],
+      [-2.4975, -44.3165],
+    ],
+    // Margem sul: Centro Histórico e Beira-Mar
+    [
+      [-2.5235, -44.3105], [-2.5200, -44.3040], [-2.5215, -44.2960], [-2.5260, -44.2900],
+      [-2.5258, -44.2855], [-2.5295, -44.2800], [-2.5360, -44.2760], [-2.5390, -44.2720], [-2.5420, -44.2600], [-2.5520, -44.2600],
+      [-2.5520, -44.3060], [-2.5420, -44.3120], [-2.5300, -44.3130],
+    ],
+  ].map((t) => t.map(projetar));
 
   const ruas = [];
-  function rua(nome, meia, pontos) {
-    ruas.push({ nome, meia, pontos, cruzamentos: [] });
+  function rua(nome, meia, geo, extra = {}) {
+    ruas.push({ nome, meia, pontos: geo.map(projetar), cruzamentos: [], ...extra });
   }
 
-  rua('Av. Litorânea', 10, amostrar(-480, 480, 20, (x) => [x, zLitoranea(x)]));
+  // Pontos de encontro entre as vias (compartilhados para as ruas se tocarem)
+  const P = {
+    pontaAreia: [-2.4897, -44.3085], lagoa: [-2.4945, -44.3015], saoFrancisco: [-2.5090, -44.2995],
+    beiraMar: [-2.5232, -44.3003], holSaoMarcos: [-2.4925, -44.2800], holCalhau: [-2.4895, -44.2570],
+    holOlho: [-2.4780, -44.2320], litInicio: [-2.4880, -44.2865], litMarcos: [-2.4874, -44.2740],
+    litCalhau: [-2.4852, -44.2550], litOlho: [-2.4752, -44.2290], litFim: [-2.4726, -44.2215],
+    renascenca: [-2.5000, -44.2960], cohafuma: [-2.5015, -44.2640], jaracati: [-2.5110, -44.2810],
+    camboa: [-2.5272, -44.2870], pedro2: [-2.5283, -44.3065], deodoro: [-2.5300, -44.2960],
+  };
 
-  // Contorno com curvas nos dois cantos do sul
-  rua('Av. dos Africanos', 8, [
-    [-480, zLitoranea(-480)],
-    ...arco(-390, 190, 90, Math.PI, Math.PI / 2),
-    ...arco(390, 190, 90, Math.PI / 2, 0),
-    [480, zLitoranea(480)],
+  rua('Av. Litorânea', 10, [
+    P.litInicio, [-2.4876, -44.2800], P.litMarcos, [-2.4869, -44.2680], [-2.4860, -44.2620],
+    P.litCalhau, [-2.4838, -44.2470], [-2.4808, -44.2395], P.litOlho, P.litFim,
+  ], { destaque: true });
+
+  rua('Av. dos Holandeses', 9, [
+    P.pontaAreia, P.lagoa, [-2.4935, -44.2915], P.holSaoMarcos, [-2.4922, -44.2685],
+    P.holCalhau, [-2.4860, -44.2450], P.holOlho, [-2.4740, -44.2230], P.litFim,
   ]);
 
-  rua('Av. dos Holandeses', 8, amostrar(-480, 480, 20, (x) => [x, -90 + 25 * Math.sin(x / 110)]));
-  rua('Av. Colares Moreira', 8, [[-480, 100], [480, 100]]);
-  rua('Av. Jerônimo de Albuquerque', 8, bezier([-160, 100], [20, 130], [160, 280]));
+  rua('Av. Colares Moreira', 9, [
+    P.saoFrancisco, P.renascenca, [-2.5008, -44.2850], [-2.5010, -44.2750], P.cohafuma,
+    P.holCalhau,
+  ]);
 
-  [['Rua do Sol', -320], ['Rua Grande', -160], ['Rua do Giz', 0],
-    ['Rua Portugal', 160], ['Rua da Estrela', 320]].forEach(([nome, x]) => {
-    rua(nome, 7, [[x, zLitoranea(x)], [x, 280]]);
-  });
+  rua('Av. Castelo Branco', 8, [P.pontaAreia, [-2.4980, -44.3070], [-2.5040, -44.3010], P.saoFrancisco]);
+  rua('Ponte José Sarney', 8, [P.saoFrancisco, P.beiraMar], { ponte: true });
+  rua('Av. Beira-Mar', 8, [
+    P.pedro2, [-2.5252, -44.3068], [-2.5235, -44.3040], P.beiraMar, [-2.5245, -44.2955], P.camboa,
+  ]);
+  rua('Ponte Bandeira Tribuzi', 8, [P.camboa, P.jaracati], { ponte: true });
+  rua('Av. Carlos Cunha', 8, [P.jaracati, [-2.5050, -44.2815], [-2.5008, -44.2850], P.holSaoMarcos]);
+
+  // Ligações entre a Holandeses e a praia
+  rua('Rua da Ponta d\'Areia', 7, [P.lagoa, [-2.4900, -44.2940], P.litInicio]);
+  rua('Av. São Marcos', 7, [P.holSaoMarcos, [-2.4900, -44.2770], P.litMarcos]);
+  rua('Av. do Calhau', 7, [P.holCalhau, P.litCalhau]);
+  rua('Av. Mário Andreazza', 7, [P.holOlho, P.litOlho]);
+  rua('Av. dos Africanos', 8, [P.cohafuma, [-2.5130, -44.2680], [-2.5140, -44.2760], P.jaracati]);
+
+  // Centro Histórico
+  rua('Rua Portugal', 7, [P.pedro2, [-2.5300, -44.3045], [-2.5302, -44.3010], P.deodoro]);
+  rua('Rua Grande', 7, [P.deodoro, [-2.5340, -44.2905], [-2.5330, -44.2865], P.camboa]);
+  rua('Rua do Sol', 7, [P.beiraMar, [-2.5268, -44.2985], P.deodoro]);
+  rua('Rua de Nazaré', 7, [P.pedro2, [-2.5345, -44.3050], [-2.5350, -44.2990], P.deodoro]);
 
   /* ---------------------------------------------------------------
    * 2. SEGMENTOS, GRADE DE BUSCA E CRUZAMENTOS
@@ -113,7 +147,53 @@
       ruas[b.rua].cruzamentos.push({ s: sb, outra: a.rua, sOutra: sa });
     }
   }
+  // Ruas que apenas se emendam (ex.: avenida → ponte) também se conectam
+  ruas.forEach((a, i) => {
+    for (const s of [0, a.comprimento]) {
+      const [x, z] = a.pontos[s ? a.pontos.length - 1 : 0];
+      ruas.forEach((b, j) => {
+        if (i === j) return;
+        const k = b.pontos.findIndex(([bx, bz]) => Math.hypot(bx - x, bz - z) < 0.5);
+        if (k < 0 || a.cruzamentos.some((c) => c.outra === j && Math.abs(c.s - s) < 8)) return;
+        const sb = b.acumulado[k];
+        a.cruzamentos.push({ s, outra: j, sOutra: sb });
+        b.cruzamentos.push({ s: sb, outra: i, sOutra: s });
+        cruzamentos.push({ x, z, ruas: [i, j], raio: Math.max(a.meia, b.meia) + 2 });
+      });
+    }
+  });
   ruas.forEach((r) => r.cruzamentos.sort((a, b) => a.s - b.s));
+
+  // Limites do mapa (usados no minimapa)
+  const limites = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  terras.flat().forEach(([x, z]) => {
+    limites.x0 = Math.min(limites.x0, x);
+    limites.x1 = Math.max(limites.x1, x);
+    limites.z0 = Math.min(limites.z0, z);
+    limites.z1 = Math.max(limites.z1, z);
+  });
+
+  // Um ponto está em terra firme?
+  function emTerra(x, z) {
+    return terras.some((p) => {
+      let dentro = false;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+        if ((p[i][1] > z) !== (p[j][1] > z) &&
+            x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) dentro = !dentro;
+      }
+      return dentro;
+    });
+  }
+
+  // Distância até a beira da rua mais próxima, sem limite (só para montar o cenário)
+  function folgaDasRuas(x, z) {
+    let menor = Infinity;
+    for (const s of segmentos) {
+      const t = Math.max(0, Math.min(s.comprimento, (x - s.ax) * s.dx + (z - s.az) * s.dz));
+      menor = Math.min(menor, Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t) - s.meia);
+    }
+    return menor;
+  }
 
   // Grade espacial: cada célula guarda o que está perto dela
   const grade = new Map();
@@ -183,16 +263,41 @@
     return saida;
   }
 
-  // Nome do bairro para o HUD
+  // Bairro mais próximo, para o HUD e para o estilo dos prédios
+  const bairros = [
+    ["Ponta d'Areia", -2.4915, -44.3070], ['São Francisco', -2.5070, -44.3010],
+    ['Renascença', -2.5010, -44.2900], ['São Marcos', -2.4900, -44.2740],
+    ['Calhau', -2.4880, -44.2520], ["Olho d'Água", -2.4770, -44.2280],
+    ['Jaracati', -2.5080, -44.2790], ['Cohafuma', -2.5060, -44.2620],
+    ['Centro Histórico', -2.5300, -44.3050], ['Centro', -2.5310, -44.2930],
+  ].map(([nome, lat, lon]) => [nome, ...projetar([lat, lon])]);
   function bairro(x, z) {
-    if (z < -170) return x < -160 ? "Ponta d'Areia" : x < 170 ? 'São Marcos' : 'Calhau';
-    if (z < 40) return 'Renascença';
-    return x < 0 ? 'Centro Histórico' : 'Cohama';
+    let nome = '';
+    let menor = Infinity;
+    for (const [n, bx, bz] of bairros) {
+      const d = (bx - x) * (bx - x) + (bz - z) * (bz - z);
+      if (d < menor) { menor = d; nome = n; }
+    }
+    return nome;
+  }
+
+  // Largada: na Litorânea, altura de São Marcos, faixa da direita
+  function largada() {
+    const r = ruas[0];
+    const p = pontoNaRua(0, r.acumulado[2] + 20, {});
+    return {
+      x: p.x - p.dz * r.meia * 0.5,
+      z: p.z + p.dx * r.meia * 0.5,
+      giro: Math.atan2(-p.dx, -p.dz),
+    };
   }
 
   /* ---------------------------------------------------------------
    * 3. CONSTRUÇÃO DO CENÁRIO
    * ------------------------------------------------------------- */
+  // Há mar logo ao norte? (não construir entre a Litorânea e a praia)
+  const folgaDaPraia = (x, z) => z < projetar([-2.4780, 0])[1] + 400 && !emTerra(x, z - 55);
+
   function criar(cena) {
     // ---------- Texturas e materiais compartilhados ----------
     function asfalto(faixasPorSentido) {
@@ -387,20 +492,45 @@
       }
     });
 
-    // ---------- Coqueiros ----------
+    // ---------- Pontes: muretas e pilares sobre a água ----------
+    ruas.filter((r) => r.ponte).forEach((r) => {
+      const indice = ruas.indexOf(r);
+      for (let d = 10; d < r.comprimento - 5; d += 8) {
+        pontoNaRua(indice, d, ponto);
+        const giro = Math.atan2(ponto.dx, ponto.dz);
+        for (const lado of [-1, 1]) {
+          const x = ponto.x - ponto.dz * (r.meia + 0.5) * lado;
+          const z = ponto.z + ponto.dx * (r.meia + 0.5) * lado;
+          if (consultar(x, z).margem < 0.2) continue; // abertura nas cabeceiras
+          lote(x, z, 'solido').juntar(caixa, matriz(x, 0.55, z, giro, 0.35, 1.1, 8), 0x8b86a8);
+          lote(x, z, 'aceso').juntar(caixa, matriz(x, 1.14, z, giro, 0.12, 0.08, 8), 0x19c8ff);
+        }
+        if (Math.round(d / 8) % 4 === 0 && !emTerra(ponto.x, ponto.z)) {
+          lote(ponto.x, ponto.z, 'solido').juntar(caixa,
+            matriz(ponto.x, -1, ponto.z, giro, r.meia * 1.6, 1.8, 2.5), 0x55507a);
+        }
+      }
+    });
+
+    // ---------- Coqueiros (orla e canteiros) ----------
     function coqueiro(x, z) {
-      if (consultar(x, z).margem < 1.4) return;
+      if (!emTerra(x, z) || consultar(x, z).margem < 1.4) return;
       const m = matriz(x, 0, z, aleatorio(0, Math.PI * 2), 1, aleatorio(0.85, 1.3), 1);
       const destino = lote(x, z, 'solido');
       tronco.forEach((g) => destino.juntar(g, m, 0x4a3328));
       folhas.forEach((g) => destino.juntar(g, m, 0x17705c));
     }
-    for (let x = -470; x <= 470; x += 17) {
-      const z = zLitoranea(x);
-      coqueiro(x + aleatorio(-3, 3), z - aleatorio(13, 20)); // praia
-      if (Math.round(x / 17) % 3 === 0) coqueiro(x, z + 12.5);
-    }
-    for (let i = 0; i < 90; i++) coqueiro(aleatorio(-470, 470), aleatorio(-200, 270));
+    ruas.forEach((r, indice) => {
+      if (r.ponte) return;
+      const passo = r.destaque ? 14 : 55;
+      for (let d = 8; d < r.comprimento; d += passo) {
+        pontoNaRua(indice, d, ponto);
+        for (const lado of r.destaque ? [-1, 1] : [1]) {
+          const longe = r.meia + aleatorio(2, 5);
+          coqueiro(ponto.x - ponto.dz * longe * lado, ponto.z + ponto.dx * longe * lado);
+        }
+      }
+    });
 
     // ---------- Quarteirões ----------
     function predio(x, z, largura, altura, fundo) {
@@ -419,23 +549,31 @@
       lote(x, z, 'azulejo').juntar(caixa, matriz(x, 3.5, z, 0, largura, 7, fundo));
       lote(x, z, 'solido').juntar(caixa, matriz(x, 7.3, z, 0, largura + 0.8, 0.7, fundo + 0.8), 0x7a3524);
     }
-    for (let gx = -540; gx <= 540; gx += 22) {
-      for (let gz = -280; gz <= 340; gz += 22) {
+    const alturas = { "Ponta d'Areia": 40, 'Renascença': 36, 'São Marcos': 24, 'São Francisco': 24 };
+    for (let gx = limites.x0; gx <= limites.x1; gx += 21) {
+      for (let gz = limites.z0; gz <= limites.z1; gz += 21) {
         const x = gx + aleatorio(-2, 2);
         const z = gz + aleatorio(-2, 2);
-        if (z < zLitoranea(x) + 22) continue;          // praia e mar
-        const largura = aleatorio(9, 15);
-        const fundo = aleatorio(9, 15);
-        // Recuo de 6 m para a câmera não atravessar paredes
-        if (consultar(x, z).margem < Math.hypot(largura, fundo) / 2 + 5) continue;
-        if (aleatorio(0, 1) < 0.1) continue;           // terreno vazio
-        if (bairro(x, z) === 'Centro Histórico') casarao(x, z, largura, fundo);
-        else predio(x, z, largura, aleatorio(8, z < -150 ? 34 : 22), fundo);
+        const largura = aleatorio(9, 14);
+        const fundo = aleatorio(9, 14);
+        const raio = Math.hypot(largura, fundo) / 2;
+        // Só em terra firme (com folga da água)
+        if (![[1, 1], [-1, 1], [1, -1], [-1, -1]].every(([a, b]) => emTerra(x + a * 10, z + b * 10))) continue;
+        const folga = folgaDasRuas(x, z);
+        // Recuo de 6 m para a câmera não atravessar paredes; longe das ruas não precisa
+        if (folga < raio + 5 || folga > 75) continue;
+        if (aleatorio(0, 1) < 0.12) continue;
+        // Entre a Litorânea e o mar fica a areia da praia
+        if (folgaDaPraia(x, z)) continue;
+        const nome = bairro(x, z);
+        if (nome === 'Centro Histórico') casarao(x, z, largura, fundo);
+        else predio(x, z, largura, aleatorio(7, alturas[nome] || 18), fundo);
       }
     }
 
-    // ---------- Placas dos bairros na Litorânea ----------
-    [["PONTA D'AREIA", -260], ['SÃO MARCOS', -60], ['CALHAU', 220]].forEach(([nome, x]) => {
+    // ---------- Placas ----------
+    [["PONTA D'AREIA", 1, 50], ['SÃO MARCOS', 0, 90], ['CALHAU', 0, 640], ["OLHO D'ÁGUA", 0, 1380],
+      ['CENTRO', 4, 30]].forEach(([nome, indice, d]) => {
       const arte = textura(512, 128, (c, w, h) => {
         c.fillStyle = '#071a3d';
         c.fillRect(0, 0, w, h);
@@ -448,17 +586,19 @@
         c.textBaseline = 'middle';
         c.fillText(nome + '  ↑', w / 2, h / 2);
       });
-      const z = zLitoranea(x);
-      const giro = Math.atan2(-1, -(zLitoranea(x + 1) - z));
-      const portico = new THREE.Group();
-      for (const px of [-10.8, 10.8]) {
+      pontoNaRua(indice, Math.min(d, ruas[indice].comprimento - 20), ponto);
+      const { x, z } = ponto;
+      const meia = ruas[indice].meia + 0.8;
+      const giro = Math.atan2(-ponto.dx, -ponto.dz);
+      for (const px of [-meia, meia]) {
         lote(x, z, 'solido').juntar(caixa,
           matriz(x + Math.cos(giro) * px, 3.8, z - Math.sin(giro) * px, giro, 0.25, 7.6, 0.25), 0x55557a);
       }
-      lote(x, z, 'solido').juntar(caixa, matriz(x, 7.5, z, giro, 21.8, 0.25, 0.25), 0x55557a);
+      lote(x, z, 'solido').juntar(caixa, matriz(x, 7.5, z, giro, meia * 2, 0.25, 0.25), 0x55557a);
+      const portico = new THREE.Group();
       const placa = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75),
-        new THREE.MeshBasicMaterial({ map: arte, side: THREE.DoubleSide }));
-      placa.position.set(4.5, 6.5, 0.2);
+        new THREE.MeshBasicMaterial({ map: arte }));
+      placa.position.set(meia * 0.45, 6.5, 0.2);
       portico.add(placa);
       portico.position.set(x, 0, z);
       portico.rotation.y = giro;
@@ -482,20 +622,26 @@
       b.lotes = null; // libera a memória usada na montagem
     });
 
-    // ---------- Terreno e mar ----------
-    const terra = new Lote();
-    for (let x = -900; x < 900; x += 30) {
-      terra.quad(
-        [x, zLitoranea(x) - 24], [x + 30, zLitoranea(x + 30) - 24], [x + 30, 700], [x, 700],
-        -0.1, undefined, 0x0d0b18
-      );
-      terra.quad(
-        [x, zLitoranea(x) - 24], [x + 30, zLitoranea(x + 30) - 24],
-        [x + 30, zLitoranea(x + 30) - 10], [x, zLitoranea(x) - 10],
-        -0.06, undefined, 0x6b5646
-      );
-    }
-    cena.add(new THREE.Mesh(terra.geometria(), M.solido));
+    // ---------- Terra firme e mar ----------
+    const terreno = new Lote();
+    const areia = new Lote();
+    terras.forEach((poligono) => {
+      const pontos = poligono.map(([x, z]) => new THREE.Vector2(x, z));
+      THREE.ShapeUtils.triangulateShape(pontos, []).forEach(([a, b, c]) => {
+        terreno.quad(poligono[a], poligono[b], poligono[c], poligono[c], -0.1, undefined, 0x0d0b18);
+      });
+      // Faixa de areia/cais acompanhando a costa, voltada para dentro da terra
+      poligono.forEach((a, i) => {
+        const b = poligono[(i + 1) % poligono.length];
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        let nx = -(b[1] - a[1]) / d;
+        let nz = (b[0] - a[0]) / d;
+        if (!emTerra((a[0] + b[0]) / 2 + nx * 2, (a[1] + b[1]) / 2 + nz * 2)) { nx = -nx; nz = -nz; }
+        areia.quad(a, b, [b[0] + nx * 12, b[1] + nz * 12], [a[0] + nx * 12, a[1] + nz * 12],
+          -0.07, undefined, 0x6b5646);
+      });
+    });
+    cena.add(new THREE.Mesh(terreno.geometria(), M.solido), new THREE.Mesh(areia.geometria(), M.solido));
 
     const ondas = textura(256, 256, (c, w, h) => {
       c.fillStyle = '#0a1238';
@@ -505,11 +651,11 @@
         c.fillRect(aleatorio(0, w), aleatorio(0, h), aleatorio(6, 26), 2);
       }
     }, true);
-    ondas.repeat.set(60, 30);
-    const mar = new THREE.Mesh(new THREE.PlaneGeometry(1800, 900),
+    ondas.repeat.set(120, 90);
+    const mar = new THREE.Mesh(new THREE.PlaneGeometry(6000, 4500),
       new THREE.MeshBasicMaterial({ map: ondas }));
     mar.rotation.x = -Math.PI / 2;
-    mar.position.set(0, -0.5, -650);
+    mar.position.set(0, -1.2, 0);
     cena.add(mar);
 
     const ceu = criarCeu(cena);
@@ -526,7 +672,7 @@
     };
   }
 
-  // Céu, estrelas e lua acompanham a câmera; o horizonte fica fixo ao norte.
+  // Céu, estrelas e lua acompanham a câmera.
   function criarCeu(cena) {
     const ceu = new THREE.Group();
     const geo = new THREE.SphereGeometry(900, 20, 14);
@@ -569,26 +715,10 @@
     ceu.add(domo, pontos, lua, halo);
     cena.add(ceu);
 
-    // Ponte iluminada e prédios do outro lado da água
-    const silhueta = new Lote();
-    const luzes = new Lote();
-    const caixa = new THREE.BoxGeometry(1, 1, 1);
-    for (let x = -520; x < -60; x += aleatorio(14, 24)) {
-      const altura = aleatorio(18, 60);
-      silhueta.juntar(caixa, matriz(x, altura / 2 - 2, -620, 0, aleatorio(9, 16), altura, 4), 0x0b0720);
-      for (let i = 0; i < 6; i++) {
-        luzes.juntar(caixa, matriz(x + aleatorio(-3, 3), aleatorio(3, altura - 5), -617, 0, 1.2, 1.2, 0.2), 0xffd98a);
-      }
-    }
-    silhueta.juntar(caixa, matriz(210, 8, -630, 0, 420, 2, 4), 0x0b0720);
-    for (let x = 10; x <= 420; x += 26) {
-      silhueta.juntar(caixa, matriz(x, 3, -630, 0, 3, 10, 3), 0x0b0720);
-      luzes.juntar(caixa, matriz(x, 11, -628, 0, 1.6, 1.6, 0.2), 0xffb35c);
-    }
-    const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    cena.add(new THREE.Mesh(silhueta.geometria(), material), new THREE.Mesh(luzes.geometria(), material));
     return ceu;
   }
 
-  SLZ.mapa = { ruas, cruzamentos, consultar, pontoNaRua, bairro, zLitoranea, criar };
+  SLZ.mapa = {
+    ruas, cruzamentos, terras, limites, consultar, pontoNaRua, bairro, largada, emTerra, criar,
+  };
 })();

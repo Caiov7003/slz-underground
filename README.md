@@ -2,9 +2,17 @@
 
 Jogo de corrida noturna inspirado em NFS Underground 2 ambientado em São Luís - MA.
 
-## Como jogar
+## Baixar para Windows
 
-Feito para **PC (Windows)**. Abra o `index.html` no navegador (precisa de internet para baixar o Three.js). Não há build.
+1. Abra a aba [Releases](../../releases/latest) e baixe:
+   - `...-portatil.exe`: é só abrir, sem instalar; ou
+   - `...-instalador.exe`: instala no computador.
+2. O executável não tem assinatura digital, então o Windows SmartScreen pode avisar.
+   Clique em **Mais informações → Executar assim mesmo**.
+
+Cada push na `main` gera um novo build (aba **Actions** e **Releases**).
+
+## Controles
 
 | Tecla | Ação |
 | --- | --- |
@@ -16,26 +24,34 @@ Feito para **PC (Windows)**. Abra o `index.html` no navegador (precisa de intern
 | `P` / `Esc` | Pausar |
 | `F11` | Tela cheia |
 
-O mapa usa nomes de ruas e bairros de São Luís, com traçado fictício.
+## O que tem
 
-## Publicar no GitHub Pages
+- Carro **Guará 1.0** (desenho próprio), com cores de pintura e neon
+- **Escada no Teto (Modo Turbo)**: um pouco mais de velocidade e nitro
+- Mapa inspirado na geografia de São Luís: Av. Litorânea, Av. dos Holandeses,
+  Av. Colares Moreira, Ponte José Sarney, Ponte Bandeira Tribuzi e Centro Histórico.
+  As coordenadas são aproximadas e simplificadas, em escala reduzida.
+- Trânsito com colisão e minimapa
 
-No repositório: **Settings → Pages → Build and deployment → Deploy from a branch**,
-escolha `main` e a pasta `/ (root)` e salve.
+## Rodar sem o .exe
+
+Abra o `index.html` no navegador. Tudo é local e funciona offline.
+
+## Desenvolvimento
+
+```
+npm ci
+npm start      # abre no Electron
+npm run dist   # gera os .exe (no Windows)
+```
 
 ## Arquivos
 
-- `index.html`: página, menus e HUD
-- `style.css`: visual
-- `game.js`: menus, teclado, física, colisões, câmera (ajustes em `CONFIG`, no topo)
-- `js/util.js`: funções compartilhadas
-- `js/mapa.js`: ruas e cenário
+- `index.html`, `style.css`: página, menus e HUD
+- `game.js`: menus, teclado, física, colisões, câmera (ajustes em `CONFIG`)
+- `js/mapa.js`: geografia, ruas e cenário
 - `js/carros.js`: carro do jogador, rastros e trânsito
 - `js/hud.js`: velocímetro, nitro e minimapa
-
-## Desempenho
-
-- Cenário agrupado em blocos; só os próximos são desenhados
-- Trânsito com pool fixo e `InstancedMesh`
-- Duas luzes na cena, sem sombras dinâmicas; neon, faróis e postes são brilho desenhado
-- Resolução limitada a 1,5x e reduzida automaticamente se o FPS cair
+- `vendor/`: Three.js e fonte Orbitron (com licenças)
+- `electron-main.js`, `package.json`: app para Windows
+- `.github/workflows/build-windows.yml`: build automático

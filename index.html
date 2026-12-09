@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#05030f">
   <title>SLZ Underground — Corrida noturna em São Luís</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,6 +15,7 @@
   <div id="hud" hidden>
     <div class="painel local">
       <span class="rotulo"><span id="bairro">São Marcos</span> · São Luís</span>
+      <span id="selo-turbo" class="selo" hidden>Modo Turbo</span>
       <strong id="trecho">Av. Litorânea</strong>
       <span class="distancia"><span id="distancia">0,00</span> km</span>
     </div>
@@ -60,10 +58,11 @@
     </nav>
 
     <section class="oficina" aria-label="Personalização">
-      <h2>Pintura</h2>
+      <h2>Guará 1.0 · Pintura</h2>
       <div id="cores-pintura" class="amostras"></div>
       <h2>Neon</h2>
       <div id="cores-neon" class="amostras"></div>
+      <button id="botao-escada" class="botao tuning" type="button" aria-pressed="false">Escada no Teto (Modo Turbo)</button>
     </section>
 
     <footer>
@@ -93,8 +92,8 @@
     </div>
   </div>
 
-  <!-- Three.js via CDN (scripts clássicos: funciona até abrindo o arquivo direto) -->
-  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <!-- Tudo local: o jogo roda 100% offline -->
+  <script src="vendor/three.min.js"></script>
   <script src="js/util.js"></script>
   <script src="js/mapa.js"></script>
   <script src="js/carros.js"></script>

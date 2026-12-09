@@ -42,7 +42,8 @@
     nitroRecarga: 0.08,
     fovNormal: 65,
     fovNitro: 88,
-    raioCarro: 1.2,
+    raioCarro: 1.1,
+    turbo: { velocidade: 1.08, aceleracaoNitro: 1.12, gasto: 0.85 },
   };
 
   /* ---------------------------------------------------------------
@@ -104,13 +105,11 @@
     tempo: 0,
   };
 
-  // Ponto de largada: Av. Litorânea, faixa da direita, sentido leste
+  // Ponto de largada: Av. Litorânea, na altura de São Marcos, sentido leste
   function posicionarNaLargada() {
-    const x = -90;
-    const inclinacao = SLZ.mapa.zLitoranea(x + 1) - SLZ.mapa.zLitoranea(x);
-    const giro = Math.atan2(-1, -inclinacao);
+    const { x, z, giro } = SLZ.mapa.largada();
     Object.assign(estado, {
-      x, z: SLZ.mapa.zLitoranea(x) + 5, giro, rumo: giro, giroCamera: giro,
+      x, z, giro, rumo: giro, giroCamera: giro,
       velocidade: 0, direcao: 0, nitro: 1, nitroAtivo: false, drift: false,
       distancia: 0, tremor: 0, protecao: 0,
     });
@@ -176,6 +175,7 @@
       document.exitFullscreen().catch(() => {});
       return;
     }
+    // No .exe (Electron) quem trata o F11 é a janela; aqui é só para o navegador
     // Se a tela cheia é a do próprio navegador, deixa o F11 dele agir
     if (window.innerHeight >= window.screen.height) return;
     if (document.documentElement.requestFullscreen) {
@@ -194,8 +194,8 @@
    * 5. PERSONALIZAÇÃO (cor do carro e do neon)
    * ------------------------------------------------------------- */
   const OPCOES = {
-    pintura: [['Azul', '#2a35c8'], ['Vermelho', '#b3121f'], ['Preto', '#14141c'],
-      ['Prata', '#aeb4c6'], ['Amarelo', '#d9a406'], ['Verde', '#0f8a4a']],
+    pintura: [['Prata Original', '#b4b9c4'], ['Azul', '#2a35c8'], ['Vermelho', '#b3121f'], ['Preto', '#14141c'],
+      ['Amarelo', '#d9a406'], ['Verde', '#0f8a4a']],
     neon: [['Roxo', '#a23bff'], ['Azul', '#19c8ff'], ['Rosa', '#ff2fb9'],
       ['Verde', '#2bff7a'], ['Vermelho', '#ff2438'], ['Laranja', '#ff8a1f']],
   };
@@ -225,6 +225,18 @@
     });
     aplicar[tipo](inicial);
   });
+
+  // Escada no teto: liga o Modo Turbo (um pouco mais de final e de nitro)
+  let turbo = false;
+  function definirTurbo(sim) {
+    turbo = sim;
+    jogador.escada(sim);
+    el('botao-escada').setAttribute('aria-pressed', String(sim));
+    el('selo-turbo').hidden = !sim;
+    lembrar('slz-escada', sim ? '1' : '0');
+  }
+  el('botao-escada').addEventListener('click', () => definirTurbo(!turbo));
+  definirTurbo(lembrado('slz-escada') === '1');
 
   /* ---------------------------------------------------------------
    * 6. TECLADO
@@ -265,10 +277,16 @@
     const shift = apertada('ShiftLeft', 'ShiftRight');
     const mao = teclas.has('Space');
 
+    const ganhoVel = turbo ? CONFIG.turbo.velocidade : 1;
+    const velMaxima = CONFIG.velMaxima * ganhoVel;
+    const velNitro = CONFIG.velNitro * ganhoVel;
+    const aceleracaoNitro = CONFIG.aceleracaoNitro * (turbo ? CONFIG.turbo.aceleracaoNitro : 1);
+    const nitroGasto = CONFIG.nitroGasto * (turbo ? CONFIG.turbo.gasto : 1);
+
     // Nitro: andando para frente e com carga (mínimo para religar)
     const podeLigar = estado.nitroAtivo ? estado.nitro > 0 : estado.nitro > 0.08;
     estado.nitroAtivo = shift && !freando && !mao && estado.velocidade > 3 && podeLigar;
-    const variacao = estado.nitroAtivo ? -CONFIG.nitroGasto : (shift ? 0 : CONFIG.nitroRecarga);
+    const variacao = estado.nitroAtivo ? -nitroGasto : (shift ? 0 : CONFIG.nitroRecarga);
     estado.nitro = THREE.MathUtils.clamp(estado.nitro + variacao * dt, 0, 1);
 
     // Aceleração, freios e ré
@@ -276,15 +294,15 @@
     if (mao) {
       v = Math.sign(v) * Math.max(Math.abs(v) - CONFIG.freioDeMao * dt, 0);
     } else if (estado.nitroAtivo) {
-      v = Math.min(v + CONFIG.aceleracaoNitro * dt, CONFIG.velNitro);
+      v = Math.min(v + aceleracaoNitro * dt, velNitro);
     } else if (freando) {
       if (v > 0) v = Math.max(v - CONFIG.freio * dt, 0);
       else v = Math.max(v - CONFIG.aceleracao * 0.5 * dt, -CONFIG.velRe);
-    } else if (v > CONFIG.velMaxima) {
-      v = Math.max(v - 18 * dt, CONFIG.velMaxima);
+    } else if (v > velMaxima) {
+      v = Math.max(v - 18 * dt, velMaxima);
     } else if (acelerando) {
-      const folga = 1 - Math.max(v, 0) / CONFIG.velMaxima;
-      v = Math.min(v + CONFIG.aceleracao * (0.25 + 0.75 * folga) * dt, CONFIG.velMaxima);
+      const folga = 1 - Math.max(v, 0) / velMaxima;
+      v = Math.min(v + CONFIG.aceleracao * (0.25 + 0.75 * folga) * dt, velMaxima);
     } else {
       v = Math.sign(v) * Math.max(Math.abs(v) - CONFIG.atrito * dt, 0);
     }
@@ -396,7 +414,7 @@
     jogador.carroceria.rotation.z = estado.direcao * 0.05 * proporcao;
     jogador.carroceria.position.y = Math.sin(estado.tempo * 38) * 0.006 * Math.abs(proporcao);
     for (const { eixo, roda, dianteira } of jogador.rodas) {
-      roda.rotation.x -= (estado.velocidade / 0.42) * dt;
+      roda.rotation.x -= (estado.velocidade / jogador.raioRoda) * dt;
       if (dianteira) eixo.rotation.y = -estado.direcao * 0.38;
     }
     for (const chama of jogador.chamas) {

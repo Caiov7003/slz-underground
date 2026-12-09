@@ -28,13 +28,13 @@
     c.beginPath();
     c.arc(0, 0, 190, INICIO, INICIO + VARREDURA);
     c.stroke();
-    c.font = 'bold 22px Orbitron, sans-serif';
+    c.font = 'bold 18px Orbitron, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    for (let v = 0; v <= 320; v += 20) {
-      const a = INICIO + VARREDURA * (v / 320);
+    for (let v = 0; v <= 360; v += 20) {
+      const a = INICIO + VARREDURA * (v / 360);
       const grande = v % 40 === 0;
-      c.strokeStyle = v >= 240 ? '#ff3bd4' : '#a23bff';
+      c.strokeStyle = v >= 280 ? '#ff3bd4' : '#a23bff';
       c.lineWidth = grande ? 5 : 2;
       c.beginPath();
       c.moveTo(Math.cos(a) * 172, Math.sin(a) * 172);
@@ -47,15 +47,32 @@
     }
   });
 
-  // Minimapa: as ruas são desenhadas uma única vez
-  const MAPA = { largura: 1040, altura: 640, x0: -520, z0: -330, escala: 0.55 };
+  // Minimapa: costa, pontes e avenidas são desenhadas uma única vez
+  const { limites } = mapa;
+  const MAPA = {
+    x0: limites.x0 - 200, z0: limites.z0 - 200,
+    largura: limites.x1 - limites.x0 + 400, altura: limites.z1 - limites.z0 + 400,
+    escala: 0.4,
+  };
   const ruasDesenhadas = telaOculta(MAPA.largura * MAPA.escala, MAPA.altura * MAPA.escala, (c) => {
+    c.fillStyle = '#07143a'; // mar e rio
+    c.fillRect(0, 0, c.canvas.width, c.canvas.height);
     c.scale(MAPA.escala, MAPA.escala);
     c.translate(-MAPA.x0, -MAPA.z0);
     c.lineCap = c.lineJoin = 'round';
-    mapa.ruas.forEach((r, i) => {
-      c.strokeStyle = i === 0 ? '#19c8ff' : '#8f7ad0';
-      c.lineWidth = r.meia * 1.5;
+    c.fillStyle = '#1d1636';
+    c.strokeStyle = '#c9a46b'; // linha da costa
+    c.lineWidth = 7;
+    mapa.terras.forEach((poligono) => {
+      c.beginPath();
+      poligono.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
+      c.closePath();
+      c.fill();
+      c.stroke();
+    });
+    mapa.ruas.forEach((r) => {
+      c.strokeStyle = r.ponte ? '#ffb35c' : r.destaque ? '#19c8ff' : '#8f7ad0';
+      c.lineWidth = r.meia * (r.ponte ? 2.4 : 1.7);
       c.beginPath();
       r.pontos.forEach(([x, z], j) => (j ? c.lineTo(x, z) : c.moveTo(x, z)));
       c.stroke();
@@ -74,7 +91,7 @@
 
     function desenharMostrador(kmh, nitro) {
       const c = mostrador;
-      const angulo = INICIO + VARREDURA * Math.min(kmh / 320, 1);
+      const angulo = INICIO + VARREDURA * Math.min(kmh / 360, 1);
       c.clearRect(0, 0, 440, 440);
       c.drawImage(face, 0, 0);
       c.save();
