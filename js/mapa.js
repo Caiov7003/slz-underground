@@ -718,7 +718,32 @@
     return ceu;
   }
 
+  // Onde escrever o nome de cada via no mapa completo (0 = início, 1 = fim)
+  const rotulos = {
+    'Av. Litorânea': 0.45, 'Av. dos Holandeses': 0.36, 'Av. Colares Moreira': 0.55,
+    'Ponte José Sarney': 0.5, 'Ponte Bandeira Tribuzi': 0.5, 'Av. Castelo Branco': 0.4,
+    'Av. Carlos Cunha': 0.3, 'Av. dos Africanos': 0.5, 'Av. Beira-Mar': 0.7,
+  };
+  ruas.forEach((r) => { r.rotulo = rotulos[r.nome]; });
+
+  // Destinos rápidos do GPS: [nome, ponto, texto no mapa]
+  const pontosDeInteresse = [
+    ['Centro Histórico (Praça Pedro II)', P.pedro2, 'Centro Histórico'],
+    ['Beira-Mar', P.beiraMar, 'Beira-Mar'],
+    ['Praça Deodoro', P.deodoro, 'Pç. Deodoro'],
+    ["Ponta d'Areia", P.pontaAreia, "Ponta d'Areia"],
+    ['Lagoa da Jansen', P.lagoa, 'Lagoa da Jansen'],
+    ['Renascença', P.renascenca, 'Renascença'],
+    ['Praia de São Marcos', P.litMarcos, 'São Marcos'],
+    ['Praia do Calhau', P.litCalhau, 'Calhau'],
+    ["Praia do Olho d'Água", P.litFim, "Olho d'Água"],
+  ].map(([nome, geo, noMapa]) => {
+    const [x, z] = projetar(geo);
+    return { nome, noMapa, x, z };
+  });
+
   SLZ.mapa = {
+    pontosDeInteresse,
     ruas, cruzamentos, terras, limites, consultar, pontoNaRua, bairro, largada, emTerra, criar,
   };
 })();

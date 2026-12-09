@@ -111,7 +111,7 @@
       c.restore();
     }
 
-    function desenharMinimapa(x, z, giro, transito) {
+    function desenharMinimapa(x, z, giro, transito, gps) {
       const w = mini.canvas.width;
       const h = mini.canvas.height;
       const e = MAPA.escala;
@@ -125,7 +125,36 @@
       for (const c of transito) {
         mini.fillRect((c.x - MAPA.x0) * e - 2, (c.z - MAPA.z0) * e - 2, 4, 4);
       }
+      // Rota do GPS em neon
+      if (gps && gps.rota) {
+        const rota = gps.rota;
+        mini.lineJoin = mini.lineCap = 'round';
+        mini.beginPath();
+        mini.moveTo(px, pz);
+        for (let i = gps.indice + 1; i < rota.length; i++) {
+          mini.lineTo((rota[i].x - MAPA.x0) * e, (rota[i].z - MAPA.z0) * e);
+        }
+        mini.strokeStyle = 'rgba(255,47,185,0.4)';
+        mini.lineWidth = 11;
+        mini.stroke();
+        mini.strokeStyle = '#ffd0f0';
+        mini.lineWidth = 3.5;
+        mini.stroke();
+      }
       mini.restore();
+      if (gps && gps.destino) {
+        // Fora da área visível, o destino fica preso na borda
+        const dx = (gps.destino.x - x) * e;
+        const dz = (gps.destino.z - z) * e;
+        mini.fillStyle = '#ff2fb9';
+        mini.strokeStyle = '#fff';
+        mini.lineWidth = 2;
+        mini.beginPath();
+        mini.arc(w / 2 + Math.max(-w / 2 + 9, Math.min(w / 2 - 9, dx)),
+          h / 2 + Math.max(-h / 2 + 9, Math.min(h / 2 - 9, dz)), 7, 0, Math.PI * 2);
+        mini.fill();
+        mini.stroke();
+      }
       mini.save();
       mini.translate(w / 2, h / 2);
       mini.rotate(-giro);
@@ -141,14 +170,17 @@
     let espera = 0;
     let nomeRua = 'Av. Litorânea';
     return {
-      atualizar(dt, estado, transito, forcar) {
+      atualizar(dt, estado, transito, forcar, gps) {
         espera -= dt;
         if (espera > 0 && !forcar) return;
         espera = 1 / 30; // 30 atualizações por segundo bastam
 
         const kmh = Math.abs(estado.velocidade) * 3.6;
         desenharMostrador(kmh, estado.nitroAtivo);
-        desenharMinimapa(estado.x, estado.z, estado.giro, transito);
+        desenharMinimapa(estado.x, estado.z, estado.giro, transito, gps);
+        const aviso = (gps && gps.aviso) || '';
+        escrever('gps-aviso', aviso);
+        el('gps-aviso').hidden = !aviso;
 
         const rua = mapa.consultar(estado.x, estado.z).rua;
         if (rua >= 0) nomeRua = mapa.ruas[rua].nome;

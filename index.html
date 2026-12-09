@@ -20,6 +20,9 @@
       <span class="distancia"><span id="distancia">0,00</span> km</span>
     </div>
 
+    <div id="gps-aviso" class="painel gps-aviso" hidden></div>
+    <div id="chegada" class="chegada" hidden>Destino alcançado!</div>
+
     <div class="painel painel-mapa">
       <canvas id="minimapa" width="220" height="180" aria-label="Minimapa"></canvas>
     </div>
@@ -44,6 +47,21 @@
     </div>
   </div>
 
+  <!-- Rádio estilo som automotivo -->
+  <div id="radio" class="radio">
+    <div class="radio-lcd">
+      <strong id="radio-nome">Rádio SLZ Underground</strong>
+      <span id="radio-info">Synthwave · offline</span>
+    </div>
+    <div class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="radio-botoes">
+      <button id="radio-trocar" type="button" title="Trocar estação (R)">R ▶▶</button>
+      <button id="radio-menos" type="button" title="Baixar a rádio (-)">−</button>
+      <span id="radio-volume"></span>
+      <button id="radio-mais" type="button" title="Aumentar a rádio (+)">+</button>
+    </div>
+  </div>
+
   <!-- Menu principal, por cima do cenário 3D -->
   <div id="menu" class="tela-menu">
     <header>
@@ -53,6 +71,7 @@
 
     <nav class="coluna">
       <button id="botao-correr" class="botao principal" type="button">Correr</button>
+      <button id="botao-som-menu" class="botao" type="button">Som e rádio</button>
       <button id="botao-sair" class="botao" type="button">Sair do jogo</button>
       <p id="aviso-erro" hidden></p>
     </nav>
@@ -70,6 +89,9 @@
       <span><kbd>Espaço</kbd> freio de mão</span>
       <span><kbd>Shift</kbd> nitro</span>
       <span><kbd>P</kbd> / <kbd>Esc</kbd> pausar</span>
+      <span><kbd>M</kbd> mapa</span>
+      <span><kbd>R</kbd> <kbd>+</kbd> <kbd>−</kbd> rádio</span>
+      <span><kbd>N</kbd> mudo</span>
       <span><kbd>F11</kbd> tela cheia</span>
     </footer>
   </div>
@@ -79,7 +101,33 @@
     <div class="caixa">
       <h2>Pausado</h2>
       <button id="botao-continuar" class="botao principal" type="button">Continuar</button>
+      <button id="botao-mapa" class="botao" type="button">Mapa (M)</button>
+      <button id="botao-som-pausa" class="botao" type="button">Som e rádio</button>
       <button id="botao-menu" class="botao" type="button">Menu principal</button>
+    </div>
+  </div>
+
+  <!-- Mapa completo com GPS -->
+  <div id="tela-mapa" class="tela-mapa" hidden>
+    <aside>
+      <h2>São Luís</h2>
+      <p id="mapa-destino">Clique no mapa ou escolha um lugar</p>
+      <div id="lista-poi"></div>
+      <button id="botao-limpar-gps" class="botao" type="button">Limpar destino</button>
+      <button id="botao-fechar-mapa" class="botao principal" type="button">Ir (M)</button>
+    </aside>
+    <div class="mapa-area"><canvas id="mapa-canvas" aria-label="Mapa de São Luís"></canvas></div>
+  </div>
+
+  <!-- Som e rádio -->
+  <div id="tela-som" class="tela-cheia" hidden>
+    <div class="caixa caixa-som">
+      <h2>Som e rádio</h2>
+      <label>Volume geral<input id="volume-geral" type="range" min="0" max="100" value="80"></label>
+      <button id="botao-mudo" class="botao" type="button" aria-pressed="false">Som: ligado</button>
+      <p>Rádios online: cole o link de streaming (MP3/AAC) que a emissora permite usar. Estações sem link ficam fora do dial.</p>
+      <div id="campos-radio"></div>
+      <button id="botao-fechar-som" class="botao principal" type="button">Pronto</button>
     </div>
   </div>
 
@@ -98,6 +146,9 @@
   <script src="js/mapa.js"></script>
   <script src="js/carros.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/radio.js"></script>
+  <script src="js/gps.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

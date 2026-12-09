@@ -22,6 +22,10 @@ Cada push na `main` gera um novo build (aba **Actions** e **Releases**).
 | `Espaço` | Freio de mão / drift |
 | `Shift` | Nitro |
 | `P` / `Esc` | Pausar |
+| `M` | Mapa de São Luís com GPS (clique para definir o destino) |
+| `R` | Trocar estação de rádio |
+| `+` / `-` | Volume da rádio |
+| `N` | Mudo |
 | `F11` | Tela cheia |
 
 ## O que tem
@@ -31,7 +35,17 @@ Cada push na `main` gera um novo build (aba **Actions** e **Releases**).
 - Mapa inspirado na geografia de São Luís: Av. Litorânea, Av. dos Holandeses,
   Av. Colares Moreira, Ponte José Sarney, Ponte Bandeira Tribuzi e Centro Histórico.
   As coordenadas são aproximadas e simplificadas, em escala reduzida.
-- Trânsito com colisão e minimapa
+- **GPS**: mapa completo (`M`), rota mais curta pelas vias, linha neon no minimapa,
+  setas na pista e pilar de luz no destino
+- **Som** sintetizado (Web Audio): motor com marchas, nitro, drift e batidas, tudo offline
+- **Rádio**: duas estações offline (synthwave e hip-hop, geradas na hora) e estações online
+  com volta automática para a offline se faltar internet ou o stream falhar
+- Trânsito com hatch, sedã, caminhonete e ônibus, com colisão e minimapa
+
+### Rádios online
+Vêm incluídas Nightride FM e KEXP. As rádios de São Luís (Mirante FM, Difusora FM e
+Universidade FM) não têm link de streaming público confirmado, então ficam fora do dial até
+você colar o link oficial em **Som e rádio**. Use só links que a emissora permite tocar em outros apps.
 
 ## Rodar sem o .exe
 
@@ -52,6 +66,8 @@ npm run dist   # gera os .exe (no Windows)
 - `js/mapa.js`: geografia, ruas e cenário
 - `js/carros.js`: carro do jogador, rastros e trânsito
 - `js/hud.js`: velocímetro, nitro e minimapa
+- `js/audio.js`, `js/radio.js`: sons e rádio
+- `js/gps.js`: rota e mapa completo
 - `vendor/`: Three.js e fonte Orbitron (com licenças)
 - `electron-main.js`, `package.json`: app para Windows
 - `.github/workflows/build-windows.yml`: build automático

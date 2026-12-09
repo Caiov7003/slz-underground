@@ -7,6 +7,9 @@
  *   js/mapa.js    ruas e cenário
  *   js/carros.js  carro do jogador, rastros e trânsito
  *   js/hud.js     velocímetro, nitro e minimapa
+ *   js/audio.js   sons sintetizados do carro e música offline
+ *   js/radio.js   rádio do carro (offline e streaming)
+ *   js/gps.js     rota, setas na pista e mapa completo
  * ===================================================================== */
 (function () {
   'use strict';
@@ -78,17 +81,19 @@
   cena.add(luar);
 
   const mundo = SLZ.mapa.criar(cena);
-  const jogador = SLZ.carros.criarJogador(cena);
+  const reflexo = SLZ.carros.criarReflexo(renderizador);
+  const jogador = SLZ.carros.criarJogador(cena, reflexo);
   const rastros = SLZ.carros.criarRastros(cena);
-  const transito = SLZ.carros.criarTransito(cena);
+  const transito = SLZ.carros.criarTransito(cena, reflexo);
   const hud = SLZ.hud.criar();
   const carro = jogador.grupo;
+  const gps = SLZ.gps.criar(cena);
 
   /* ---------------------------------------------------------------
    * 3. ESTADO DO JOGO
    * ------------------------------------------------------------- */
   const estado = {
-    modo: 'menu',        // 'menu' | 'correndo' | 'pausado' | 'saiu'
+    modo: 'menu',        // 'menu' | 'correndo' | 'pausado' | 'mapa' | 'saiu'
     x: 0, z: 0,
     giro: 0,             // para onde o carro aponta
     rumo: 0,             // para onde o carro realmente se move (drift)
@@ -134,6 +139,10 @@
     el('pausa').hidden = modo !== 'pausado';
     el('despedida').hidden = modo !== 'saiu';
     el('hud').hidden = modo !== 'correndo' && modo !== 'pausado';
+    el('tela-mapa').hidden = modo !== 'mapa';
+    el('tela-som').hidden = true;
+    // Fora da corrida os sons do carro ficam em silêncio (a rádio continua)
+    if (modo !== 'correndo') SLZ.audio.carro(0, false, false, false, false);
     if (document.activeElement) document.activeElement.blur();
   }
 
@@ -142,12 +151,100 @@
     transito.reiniciar(estado.x, estado.z);
     transito.visivel(true);
     mudarModo('correndo');
-    hud.atualizar(0, estado, transito.carros, true);
+    hud.atualizar(0, estado, transito.carros, true, gps);
   }
+
+  /* ---------- Mapa completo e GPS ---------- */
+  const telaMapa = SLZ.gps.criarTela(gps, () => estado, escolherDestino);
+
+  function escolherDestino(ponto) {
+    // Clique perto de um ponto de interesse usa o nome dele
+    if (!ponto.nome) {
+      const perto = SLZ.mapa.pontosDeInteresse.find((p) => Math.hypot(p.x - ponto.x, p.z - ponto.z) < 45);
+      if (perto) ponto = perto;
+    }
+    gps.definir(ponto, estado.x, estado.z);
+    gps.atualizar(0, estado.x, estado.z, estado.tempo);
+    mostrarDestino();
+    telaMapa.desenhar();
+  }
+  function mostrarDestino() {
+    el('mapa-destino').textContent = gps.destino ? 'Destino: ' + gps.destino.nome : 'Clique no mapa ou escolha um lugar';
+  }
+  function abrirMapa() {
+    mudarModo('mapa');
+    mostrarDestino();
+    telaMapa.desenhar();
+  }
+  // Ao fechar, volta para a corrida com a rota traçada
+  function fecharMapa() {
+    mudarModo('correndo');
+    gps.atualizar(0, estado.x, estado.z, estado.tempo);
+    hud.atualizar(0, estado, transito.carros, true, gps);
+  }
+  SLZ.mapa.pontosDeInteresse.forEach((poi) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'poi';
+    b.textContent = poi.nome;
+    b.addEventListener('click', () => { escolherDestino(poi); b.blur(); });
+    el('lista-poi').appendChild(b);
+  });
+  el('botao-mapa').addEventListener('click', abrirMapa);
+  el('botao-fechar-mapa').addEventListener('click', fecharMapa);
+  el('botao-limpar-gps').addEventListener('click', () => {
+    gps.limpar();
+    mostrarDestino();
+    telaMapa.desenhar();
+  });
+
+  let tempoChegada = 0;
+  function chegou() {
+    tempoChegada = 3.5;
+    el('chegada').hidden = false;
+    SLZ.audio.sino();
+  }
+
+  /* ---------- Som e rádio ---------- */
+  const ajustes = SLZ.audio.ajustes;
+  function aplicarSom() {
+    SLZ.audio.aplicar();
+    SLZ.radio.atualizarVolume();
+    el('volume-geral').value = Math.round(ajustes.volume * 100);
+    el('botao-mudo').textContent = ajustes.mudo ? 'Som: mudo' : 'Som: ligado';
+    el('botao-mudo').setAttribute('aria-pressed', String(ajustes.mudo));
+  }
+  function alternarMudo() {
+    ajustes.mudo = !ajustes.mudo;
+    lembrar('slz-mudo', ajustes.mudo ? '1' : '0');
+    aplicarSom();
+  }
+  function ligarSom() {
+    SLZ.audio.iniciar();
+    SLZ.radio.ligar();
+  }
+  window.addEventListener('pointerdown', ligarSom);
+  window.addEventListener('keydown', ligarSom);
+  el('botao-mudo').addEventListener('click', alternarMudo);
+  el('volume-geral').addEventListener('input', (e) => {
+    ajustes.volume = e.target.value / 100;
+    lembrar('slz-volume', ajustes.volume);
+    aplicarSom();
+  });
+  el('radio-trocar').addEventListener('click', (e) => { SLZ.radio.proxima(); e.currentTarget.blur(); });
+  el('radio-menos').addEventListener('click', (e) => { SLZ.radio.volume(-0.1); e.currentTarget.blur(); });
+  el('radio-mais').addEventListener('click', (e) => { SLZ.radio.volume(0.1); e.currentTarget.blur(); });
+  const abrirSom = () => { el('tela-som').hidden = false; };
+  el('botao-som-menu').addEventListener('click', abrirSom);
+  el('botao-som-pausa').addEventListener('click', abrirSom);
+  el('botao-fechar-som').addEventListener('click', () => { el('tela-som').hidden = true; });
 
   function irAoMenu() {
     posicionarNaLargada();
     transito.visivel(false); // no menu o carro posa sozinho
+    gps.limpar();
+    tempoChegada = 0;
+    el('chegada').hidden = true;
     document.body.classList.remove('nitro-ativo');
     mudarModo('menu');
   }
@@ -205,6 +302,24 @@
   const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch (e) { /* ok */ } };
   const lembrado = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
 
+  const volumeSalvo = parseFloat(lembrado('slz-volume'));
+  if (volumeSalvo >= 0 && volumeSalvo <= 1) ajustes.volume = volumeSalvo;
+  ajustes.mudo = lembrado('slz-mudo') === '1';
+  aplicarSom();
+  SLZ.radio.mostrar();
+  // Campos para o jogador informar o endereço das rádios locais
+  SLZ.radio.estacoesOnline.forEach((estacao) => {
+    const rotulo = document.createElement('label');
+    rotulo.textContent = estacao.nome;
+    const campo = document.createElement('input');
+    campo.type = 'url';
+    campo.placeholder = 'cole aqui o link de streaming (https://…)';
+    campo.value = SLZ.radio.enderecoDe(estacao);
+    campo.addEventListener('change', () => SLZ.radio.definirEndereco(estacao, campo.value));
+    rotulo.appendChild(campo);
+    el('campos-radio').appendChild(rotulo);
+  });
+
   Object.entries(OPCOES).forEach(([tipo, lista]) => {
     const salvo = lembrado('slz-' + tipo);
     const inicial = lista.some(([, cor]) => cor === salvo) ? salvo : lista[0][1];
@@ -246,6 +361,26 @@
       if (!e.repeat) alternarTelaCheia(e);
       return;
     }
+    if (e.target.tagName === 'INPUT' && e.target.type === 'url') return; // digitando
+
+    // Rádio e som funcionam em qualquer tela
+    if (e.code === 'KeyR' && !e.ctrlKey) {
+      if (!e.repeat) SLZ.radio.proxima();
+      return;
+    }
+    if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') return SLZ.radio.volume(0.1);
+    if (e.key === '-' || e.code === 'NumpadSubtract') return SLZ.radio.volume(-0.1);
+    if (e.code === 'KeyN') {
+      if (!e.repeat) alternarMudo();
+      return;
+    }
+    if (e.code === 'KeyM') {
+      if (e.repeat) return;
+      if (estado.modo === 'mapa') fecharMapa();
+      else if (estado.modo === 'correndo' || estado.modo === 'pausado') abrirMapa();
+      return;
+    }
+    if (e.code === 'Escape' && estado.modo === 'mapa') return fecharMapa();
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (e.repeat) return;
       if (estado.modo === 'correndo') mudarModo('pausado');
@@ -361,25 +496,27 @@
     }
   }
 
-  // Cada carro vira dois círculos (frente e traseira): simples e barato
-  const RAIO_CIRCULO = 1.1;
+  // Cada veículo vira uma fileira de círculos (o ônibus usa mais)
+  const MEUS = { raio: 1.0, pontos: [-1.05, 1.05] };
   function colidirComTransito() {
     for (const c of transito.carros) {
-      if (Math.abs(c.x - estado.x) > 6 || Math.abs(c.z - estado.z) > 6) continue;
-      for (const a of [-1.2, 1.2]) {
-        for (const b of [-1.2, 1.2]) {
+      const alcance = c.modelo.meio + 4;
+      if (Math.abs(c.x - estado.x) > alcance || Math.abs(c.z - estado.z) > alcance) continue;
+      for (const a of MEUS.pontos) {
+        for (const b of c.modelo.pontos) {
           const dx = (c.x - Math.sin(c.giro) * b) - (estado.x - Math.sin(estado.giro) * a);
           const dz = (c.z - Math.cos(c.giro) * b) - (estado.z - Math.cos(estado.giro) * a);
           const d = Math.hypot(dx, dz);
-          const sobra = RAIO_CIRCULO * 2 - d;
+          const sobra = MEUS.raio + c.modelo.raio - d;
           if (sobra <= 0 || d === 0) continue;
           const nx = dx / d;
           const nz = dz / d;
-          // Separa os dois carros
-          estado.x -= nx * sobra * 0.6;
-          estado.z -= nz * sobra * 0.6;
-          c.x += nx * sobra * 0.4;
-          c.z += nz * sobra * 0.4;
+          // Separa os dois (o mais pesado se mexe menos)
+          const parte = 0.4 / c.modelo.massa;
+          estado.x -= nx * sobra * (1 - parte);
+          estado.z -= nz * sobra * (1 - parte);
+          c.x += nx * sobra * parte;
+          c.z += nz * sobra * parte;
           // Velocidade de aproximação define a força da batida
           const meu = -(Math.sin(estado.rumo) * nx + Math.cos(estado.rumo) * nz) * estado.velocidade;
           const dele = -(Math.sin(c.giro) * nx + Math.cos(c.giro) * nz) * c.velocidade;
@@ -388,8 +525,8 @@
             bater(Math.min(choque / 30, 1));
             estado.velocidade *= 0.4;
             c.batido = 2;
-            c.empurraX = nx * choque * 0.5;
-            c.empurraZ = nz * choque * 0.5;
+            c.empurraX = (nx * choque * 0.5) / c.modelo.massa;
+            c.empurraZ = (nz * choque * 0.5) / c.modelo.massa;
           }
         }
       }
@@ -402,6 +539,7 @@
     estado.tremor = Math.max(estado.tremor, forca);
     estado.batidas++;
     estado.nitroAtivo = false;
+    SLZ.audio.batida(forca);
   }
 
   /* ---------------------------------------------------------------
@@ -493,8 +631,11 @@
       animarCarro(dt);
       rastros.atualizar(dt, carro, estado.velocidade, estado.nitroAtivo);
       cameraCorrida(dt);
-      hud.atualizar(dt, estado, transito.carros);
-    } else if (estado.modo !== 'pausado') {
+      if (gps.atualizar(dt, estado.x, estado.z, estado.tempo)) chegou();
+      if (tempoChegada > 0 && (tempoChegada -= dt) <= 0) el('chegada').hidden = true;
+      SLZ.audio.carro(estado.velocidade, apertada('KeyW', 'ArrowUp'), estado.nitroAtivo, estado.drift, true);
+      hud.atualizar(dt, estado, transito.carros, false, gps);
+    } else if (estado.modo === 'menu' || estado.modo === 'saiu') {
       cameraMenu(dt);
     }
   }
@@ -515,7 +656,7 @@
   });
 
   // Acesso para depuração no console do navegador (F12)
-  SLZ.jogo = { estado, transito, renderizador, teclas, passo, CONFIG };
+  SLZ.jogo = { estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa };
 
   irAoMenu();
   quadro();

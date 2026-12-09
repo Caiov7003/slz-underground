@@ -39,6 +39,8 @@ function criarJanela() {
 
 // Usa a placa de vídeo dedicada em notebooks com duas GPUs
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// A rádio pode começar a tocar sem exigir um clique extra
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
