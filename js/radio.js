@@ -2,9 +2,9 @@
  * RÁDIO do carro: estações offline (geradas na hora) e online (streaming).
  * Se não houver internet ou o stream falhar, volta para a rádio offline.
  *
- * ESTAÇÕES ONLINE: use apenas endereços que a própria emissora permite
- * tocar em outros aplicativos. Deixe url vazia para o jogador preencher
- * no menu "Som e rádio" (fica salvo no computador dele).
+ * ESTAÇÕES ONLINE: emissoras públicas brasileiras (EBC, Cultura, Inconfidência)
+ * e streams abertos de rock, pop, sertanejo e eletrônica. Nenhum áudio é
+ * guardado no jogo; ele só toca o que a própria emissora transmite.
  * ===================================================================== */
 (function () {
   'use strict';
@@ -16,12 +16,22 @@
     { nome: 'Rádio SLZ Underground', info: 'Synthwave · offline', estilo: 'synthwave' },
     { nome: 'SLZ Beats', info: 'Hip-hop · offline', estilo: 'hiphop' },
   ];
+  // Emissoras brasileiras públicas e streams abertos de outros estados. O endereço
+  // direto (Icecast/Shoutcast) é buscado na hora no diretório público Radio Browser
+  // (community-driven), sempre dando preferência a HTTPS e a streams que responderam
+  // ao último teste. O jogador pode fixar o link oficial no menu "Som e rádio".
   const ONLINE = [
-    { id: 'mirante', nome: 'Mirante FM', info: '96,1 · São Luís', url: '' },
-    { id: 'difusora', nome: 'Difusora FM', info: 'São Luís', url: '' },
-    { id: 'universidade', nome: 'Universidade FM', info: '106,9 · UFMA', url: '' },
-    { id: 'nightride', nome: 'Nightride FM', info: 'Eletrônica · online', url: 'https://stream.nightride.fm/nightride.mp3' },
-    { id: 'kexp', nome: 'KEXP 90.3', info: 'Rock e alternativa · online', url: 'https://edg1-iad-kexp.streamguys1.com/kexp64.aac' },
+    { id: 'nacional', nome: 'Rádio Nacional FM', info: 'EBC · Brasília', busca: { nome: 'Rádio Nacional FM', pista: ['nacional'] } },
+    { id: 'mec', nome: 'MEC FM', info: 'EBC · Rio de Janeiro', busca: { nome: 'Rádio MEC FM', pista: ['mec'] } },
+    { id: 'cultura', nome: 'Cultura FM', info: 'São Paulo · SP', busca: { nome: 'Cultura FM', pista: ['cultura', '103'] } },
+    { id: 'inconfidencia', nome: 'Inconfidência FM', info: 'Belo Horizonte · MG', busca: { nome: 'Inconfidência', pista: ['inconfid'] } },
+    { id: 'rock', nome: 'Rock Brasil', info: 'Rock · stream aberto', busca: { tag: 'rock' } },
+    { id: 'pop', nome: 'Pop Brasil', info: 'Pop · stream aberto', busca: { tag: 'pop' } },
+    { id: 'sertanejo', nome: 'Sertanejo Brasil', info: 'Sertanejo · stream aberto', busca: { tag: 'sertanejo' } },
+    { id: 'eletronica', nome: 'Eletrônica Brasil', info: 'Eletrônica · stream aberto', busca: { tag: 'electronic' } },
+  ];
+  const DIRETORIOS = [
+    'https://de1.api.radio-browser.info', 'https://at1.api.radio-browser.info', 'https://nl1.api.radio-browser.info',
   ];
   const DESLIGADA = { nome: 'Rádio desligada', info: '—' };
 
@@ -35,8 +45,45 @@
   let tentativa = 0;      // ignora eventos de uma estação já trocada
   let ligada = false;
 
-  const enderecoDe = (e) => ler('slz-radio-' + e.id) || e.url;
-  const lista = () => [...OFFLINE, ...ONLINE.filter(enderecoDe), DESLIGADA];
+  const enderecoDe = (e) => ler('slz-radio-' + e.id) || '';
+  const lista = () => (navigator.onLine === false ? [...OFFLINE, DESLIGADA] : [...OFFLINE, ...ONLINE, DESLIGADA]);
+
+  // Descobre o stream de uma estação (link do jogador > cache > diretório público)
+  const achados = {};
+  async function consultar(caminho) {
+    for (const host of DIRETORIOS) {
+      const controle = new AbortController();
+      const limite = setTimeout(() => controle.abort(), 5000);
+      try {
+        const r = await fetch(host + caminho, { signal: controle.signal });
+        if (r.ok) return await r.json();
+      } catch (e) { /* tenta o próximo servidor */ } finally { clearTimeout(limite); }
+    }
+    return null;
+  }
+  async function descobrir(estacao) {
+    const manual = enderecoDe(estacao);
+    if (manual) return manual;
+    if (achados[estacao.id]) return achados[estacao.id];
+    const b = estacao.busca;
+    const filtros = 'countrycode=BR&hidebroken=true&is_https=true&order=votes&reverse=true&limit=25';
+    const dados = await consultar('/json/stations/search?' + (b.nome ? 'name=' + encodeURIComponent(b.nome) : 'tag=' + b.tag) + '&' + filtros);
+    let escolhida = null;
+    if (dados) {
+      const bons = dados.filter((d) => d.lastcheckok === 1 && d.url_resolved && /^https:/.test(d.url_resolved) &&
+        !/\.(m3u8|pls|m3u)(\?|$)/i.test(d.url_resolved) && ['MP3', 'AAC', 'AAC+'].includes(d.codec));
+      escolhida = b.pista
+        ? bons.find((d) => b.pista.every((p) => (d.name + ' ' + d.url_resolved).toLowerCase().includes(p)))
+        : bons[0];
+    }
+    if (escolhida) {
+      achados[estacao.id] = escolhida.url_resolved;
+      gravar('slz-radio-achado-' + estacao.id, escolhida.url_resolved);
+      return achados[estacao.id];
+    }
+    // Sem o diretório: usa o último endereço que funcionou
+    return ler('slz-radio-achado-' + estacao.id) || null;
+  }
 
   function mostrar(estado) {
     el('radio-nome').textContent = atual.nome;
@@ -87,11 +134,15 @@
       clearTimeout(vigia);
       mostrar();
     };
-    player.src = enderecoDe(estacao);
-    volumePlayer();
     mostrar('Sintonizando…');
     esperar();
-    player.play().catch(() => { if (aindaVale()) falhou('Falha no stream'); });
+    descobrir(estacao).then((url) => {
+      if (!aindaVale()) return;
+      if (!url) return falhou('Emissora fora do ar');
+      player.src = url;
+      volumePlayer();
+      player.play().catch(() => { if (aindaVale()) falhou('Falha no stream'); });
+    });
   }
 
   function volumePlayer() {
@@ -128,6 +179,7 @@
     definirEndereco(estacao, url) {
       gravar('slz-radio-' + estacao.id, url.trim());
     },
+    descobrir,
     estado: () => ({ nome: atual.nome, info: el('radio-info').textContent, total: lista().length }),
   };
 

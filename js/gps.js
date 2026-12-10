@@ -361,6 +361,12 @@
         texto(r.nome, X(p.x), Z(p.z) - 5, r.ponte ? '#ffd09a' : '#e9f4ff', fonte, giro);
       });
       mapa.pontosDeInteresse.forEach((poi) => {
+        if (poi.oficina) {
+          // Garage SLZ: ícone próprio (chave inglesa em círculo neon)
+          SLZ.iconeOficina(c, X(poi.x), Z(poi.z), 9);
+          texto(poi.noMapa, X(poi.x), Z(poi.z) + 21, '#e0b8ff', fonte);
+          return;
+        }
         c.fillStyle = '#2bff7a';
         c.beginPath();
         c.arc(X(poi.x), Z(poi.z), 4.5, 0, Math.PI * 2);

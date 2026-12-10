@@ -95,16 +95,51 @@
     lfo.connect(sons.pneuFiltro.frequency);
     oscilador('sine', 9, lfo);
 
+    // Ambiente: chuva (chiado + gotas) e ondas do mar. Ficam sempre ligados em volume zero.
+    sons.ambGanho = ganho(1, geral);
+    sons.ambFiltro = filtro('lowpass', 9000, 0.7, sons.ambGanho);   // abafa quando a câmera é interna
+    sons.chuvaGanho = ganho(0, sons.ambFiltro);
+    fonteRuido().connect(filtro('highpass', 900, 0.5, filtro('lowpass', 7500, 0.5, ganho(0.55, sons.chuvaGanho))));
+    // Gotas grossas: ruído grave modulado por um tremor irregular
+    sons.gotasGanho = ganho(0, sons.chuvaGanho);
+    fonteRuido().connect(filtro('bandpass', 380, 0.7, sons.gotasGanho));
+    const tremorGotas = ctx.createGain();
+    tremorGotas.gain.value = 0.18;
+    tremorGotas.connect(sons.gotasGanho.gain);
+    oscilador('triangle', 7.3, tremorGotas);
+    oscilador('sine', 2.9, tremorGotas);
+    sons.chuvaGotasBase = 0.42;
+    // Mar: ruído grave que sobe e desce como a arrebentação (duas ondas defasadas)
+    sons.marGanho = ganho(0, sons.ambFiltro);
+    sons.marOnda = ganho(0.5, sons.marGanho);
+    fonteRuido().connect(filtro('lowpass', 650, 0.6, sons.marOnda));
+    const espuma = ganho(0.1, sons.marGanho);
+    sons.marEspuma = filtro('highpass', 2400, 0.4, espuma);
+    fonteRuido().connect(sons.marEspuma);
+    for (const [freq, prof] of [[0.11, 0.3], [0.067, 0.2]]) {
+      const lfo = ctx.createGain();
+      lfo.gain.value = prof;
+      lfo.connect(sons.marOnda.gain);
+      oscilador('sine', freq, lfo);
+    }
+    const lfoEspuma = ctx.createGain();
+    lfoEspuma.gain.value = 0.07;
+    lfoEspuma.connect(espuma.gain);
+    oscilador('sine', 0.11, lfoEspuma);
+
     agendar();
   }
 
   const alvo = (param, valor, tempo = 0.05) => param.setTargetAtTime(valor, ctx.currentTime, tempo);
 
   // Chamado a cada quadro durante a corrida
+  let giroMotor = 0;   // 0 a 1: rotação do motor (também alimenta o conta-giros do painel)
   function carro(velocidade, acelerando, nitro, drift, ativo) {
-    if (!ctx) return;
-    alvo(efeitos.gain, ativo ? 1 : 0, 0.08);
-    if (!ativo) return;
+    if (ctx) alvo(efeitos.gain, ativo ? 1 : 0, 0.08);
+    if (!ativo) {
+      giroMotor = 0;
+      return;
+    }
     const kmh = Math.abs(velocidade) * 3.6;
     // Troca de marcha com folga para não ficar indo e voltando
     while (marcha < MARCHAS.length - 1 && kmh > MARCHAS[marcha]) marcha++;
@@ -112,6 +147,8 @@
     const base = MARCHAS[marcha - 1];
     const rpm = Math.max(0, Math.min(1.1, (kmh - base) / (MARCHAS[marcha] - base)));
     const giro = marcha === 1 ? rpm : 0.35 + rpm * 0.65;
+    giroMotor = Math.min(giro, 1);
+    if (!ctx) return;
     const freq = 42 + giro * 105 + marcha * 3 + (nitro ? 18 : 0);
     alvo(sons.motorA.frequency, freq);
     alvo(sons.motorB.frequency, freq / 2);
@@ -122,6 +159,16 @@
     alvo(sons.nitroGanho.gain, nitro ? 0.22 : 0, nitro ? 0.1 : 0.25);
     alvo(sons.assobio.frequency, nitro ? 2300 : 900, nitro ? 0.5 : 0.2);
     alvo(sons.pneuGanho.gain, drift ? Math.min(0.6, kmh / 90) : 0, 0.06);
+  }
+
+  // chuva e praia: 0 a 1. interior = dentro do carro (som abafado).
+  function ambiente(chuva, interior, praia) {
+    if (!ctx) return;
+    alvo(sons.chuvaGanho.gain, chuva * 0.55, 0.4);
+    alvo(sons.gotasGanho.gain, chuva * sons.chuvaGotasBase, 0.4);
+    alvo(sons.marGanho.gain, praia * praia * 0.8, 0.3);
+    alvo(sons.ambFiltro.frequency, interior ? 1700 : 9000, 0.12);
+    alvo(sons.ambGanho.gain, interior ? 0.7 : 1, 0.12);
   }
 
   // Impacto metálico: estalo de ruído + parciais desafinadas
@@ -245,7 +292,8 @@
   }
 
   SLZ.audio = {
-    ajustes, iniciar, carro, batida, sino, aplicar,
+    ajustes, iniciar, carro, batida, sino, aplicar, ambiente,
+    rotacao: () => giroMotor,
     tocarEstilo(nome) { estilo = nome; passo = 0; },
     // Para testes e depuração
     estado: () => ({ contexto: ctx && ctx.state, estilo, passo, marcha }),

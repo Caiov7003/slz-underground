@@ -77,6 +77,8 @@
       r.pontos.forEach(([x, z], j) => (j ? c.lineTo(x, z) : c.moveTo(x, z)));
       c.stroke();
     });
+    // Garage SLZ no minimapa (o tamanho está em metros do jogo, antes da escala)
+    SLZ.iconeOficina(c, mapa.oficina.x, mapa.oficina.z, 24);
   });
 
   function criar() {

@@ -90,6 +90,8 @@
   rua('Av. São Marcos', 7, [P.holSaoMarcos, [-2.4900, -44.2770], P.litMarcos]);
   rua('Av. do Calhau', 7, [P.holCalhau, P.litCalhau]);
   rua('Av. Mário Andreazza', 7, [P.holOlho, P.litOlho]);
+  // Garage SLZ: rua sem saída que parte da Colares Moreira (a oficina fica no fim)
+  rua('Rua da Oficina', 7, [[-2.5010, -44.2750], [-2.4992, -44.2750], [-2.4972, -44.2750]], { oficina: true });
   rua('Av. dos Africanos', 8, [P.cohafuma, [-2.5130, -44.2680], [-2.5140, -44.2760], P.jaracati]);
 
   // Centro Histórico
@@ -292,13 +294,47 @@
     };
   }
 
+  // Garage SLZ: portal luminoso, vaga e prédio no fim da rua da oficina
+  const oficina = (() => {
+    const indice = ruas.findIndex((r) => r.oficina);
+    const r = ruas[indice];
+    const n = r.pontos.length;
+    const [fx, fz] = r.pontos[n - 1];
+    const [ax, az] = r.pontos[n - 2];
+    const d = Math.hypot(fx - ax, fz - az);
+    const dx = (fx - ax) / d;
+    const dz = (fz - az) / d;
+    const em = (s) => ({ x: fx - dx * s, z: fz - dz * s });
+    return {
+      indice, dx, dz, meia: r.meia, fimX: fx, fimZ: fz,
+      portal: em(24), x: em(9).x, z: em(9).z,         // x, z = centro da vaga
+      giroSaida: Math.atan2(dx, dz),                  // carro virado para fora da oficina
+      raio: 40,
+    };
+  })();
+
+  // Distância até a costa de mar aberto (do Olho d'Água à Ponta d'Areia).
+  // Serve para subir o som das ondas quando o carro passa perto da praia.
+  const costa = terras[0].slice(0, 14);
+  function distanciaCosta(x, z) {
+    let menor = Infinity;
+    for (let i = 0; i < costa.length - 1; i++) {
+      const [ax, az] = costa[i];
+      const [bx, bz] = costa[i + 1];
+      const l2 = (bx - ax) ** 2 + (bz - az) ** 2;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2));
+      menor = Math.min(menor, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t));
+    }
+    return menor;
+  }
+
   /* ---------------------------------------------------------------
    * 3. CONSTRUÇÃO DO CENÁRIO
    * ------------------------------------------------------------- */
   // Há mar logo ao norte? (não construir entre a Litorânea e a praia)
   const folgaDaPraia = (x, z) => z < projetar([-2.4780, 0])[1] + 400 && !emTerra(x, z - 55);
 
-  function criar(cena) {
+  function criar(cena, reflexo) {
     // ---------- Texturas e materiais compartilhados ----------
     function asfalto(faixasPorSentido) {
       const t = textura(256, 256, (c, w, h) => {
@@ -354,8 +390,13 @@
     }, true);
 
     const M = {
-      pistaLarga: new THREE.MeshLambertMaterial({ map: asfalto(2), vertexColors: true }),
-      pista: new THREE.MeshLambertMaterial({ map: asfalto(1), vertexColors: true }),
+      // Standard: o asfalto ganha brilho de molhado quando chove (ver molhar)
+      pistaLarga: new THREE.MeshStandardMaterial({
+        map: asfalto(2), vertexColors: true, roughness: 0.95, metalness: 0, envMap: reflexo, envMapIntensity: 0,
+      }),
+      pista: new THREE.MeshStandardMaterial({
+        map: asfalto(1), vertexColors: true, roughness: 0.95, metalness: 0, envMap: reflexo, envMapIntensity: 0,
+      }),
       solido: new THREE.MeshLambertMaterial({ vertexColors: true }),
       aceso: new THREE.MeshBasicMaterial({ vertexColors: true }),
       janelas: new THREE.MeshBasicMaterial({ map: janelas, vertexColors: true }),
@@ -605,6 +646,88 @@
       cena.add(portico);
     });
 
+    // ---------- Garage SLZ: prédio, portal luminoso, vaga e letreiro ----------
+    const extrasOficina = new THREE.Group();
+    {
+      const o = oficina;
+      const giroO = Math.atan2(-o.dx, -o.dz);          // fachada voltada para a rua
+      const lx = -o.dz;                                 // lateral da rua
+      const lz = o.dx;
+      const ponto = (s, lado = 0, y = 0) => [o.fimX - o.dx * s + lx * lado, y, o.fimZ - o.dz * s + lz * lado];
+      const centro = ponto(-9);
+      const L = (x, z) => lote(x, z, 'solido');
+      const A = (x, z) => lote(x, z, 'aceso');
+      const [cx, , cz] = centro;
+      L(cx, cz).juntar(caixa, matriz(cx, 4.2, cz, giroO, 26, 8.4, 14), 0x2b2446);
+      L(cx, cz).juntar(caixa, matriz(cx, 8.6, cz, giroO, 27, 0.5, 15), 0x1a1530);
+      // Portões de enrolar e frisos de neon na fachada
+      const [fx0, , fz0] = ponto(-1.95);
+      [-8, 0, 8].forEach((lado) => {
+        const [px, , pz] = ponto(-1.95, lado);
+        L(px, pz).juntar(caixa, matriz(px, 2.3, pz, giroO, 6, 4.6, 0.25), 0x0f0b20);
+        A(px, pz).juntar(caixa, matriz(px, 4.75, pz, giroO, 6.2, 0.18, 0.3), lado ? 0x19c8ff : 0xa23bff);
+      });
+      A(fx0, fz0).juntar(caixa, matriz(fx0, 0.2, fz0, giroO, 26, 0.16, 0.3), 0xa23bff);
+      A(fx0, fz0).juntar(caixa, matriz(fx0, 8.35, fz0, giroO, 27, 0.18, 0.3), 0x19c8ff);
+      // Portal sobre a rua
+      const [qx, , qz] = ponto(24);
+      const meia = o.meia;
+      [-1, 1].forEach((lado) => {
+        const [px, , pz] = ponto(24, lado * (meia + 0.9));
+        L(px, pz).juntar(caixa, matriz(px, 3.6, pz, giroO, 0.6, 7.2, 0.6), 0x241c40);
+        A(px, pz).juntar(caixa, matriz(px, 3.6, pz, giroO, 0.16, 7.2, 0.8), 0x19c8ff);
+      });
+      A(qx, qz).juntar(caixa, matriz(qx, 7.4, qz, giroO, meia * 2 + 2.6, 0.55, 0.7), 0xa23bff);
+      A(qx, qz).juntar(caixa, matriz(qx, 6.95, qz, giroO, meia * 2 + 1.8, 0.1, 0.8), 0x19c8ff);
+
+      // Letreiro "GARAGE SLZ" na fachada (de longe se vê o neon no fim da rua)
+      const arte = textura(512, 128, (c, w, h) => {
+        c.fillStyle = '#0b0720';
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#a23bff';
+        c.lineWidth = 6;
+        c.strokeRect(6, 6, w - 12, h - 12);
+        SLZ.iconeOficina(c, 70, h / 2, 40);
+        c.shadowColor = '#19c8ff';
+        c.shadowBlur = 18;
+        c.fillStyle = '#e8f6ff';
+        c.font = '700 58px Orbitron, sans-serif';
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText('GARAGE SLZ', 130, h / 2 + 3);
+      });
+      const [sx, , sz] = ponto(-2.2, 0);
+      const letreiro = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5),
+        new THREE.MeshBasicMaterial({ map: arte }));
+      letreiro.position.set(sx, 6.55, sz);
+      letreiro.rotation.y = giroO;
+      // Véu do portal: cortina de luz atravessada pelo carro
+      const veuTextura = textura(64, 128, (c, w, h) => {
+        const g = c.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, 'rgba(255,255,255,0.9)');
+        g.addColorStop(0.5, 'rgba(255,255,255,0.18)');
+        g.addColorStop(1, 'rgba(255,255,255,0.05)');
+        c.fillStyle = g;
+        c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(255,255,255,0.25)';
+        for (let x = 4; x < w; x += 8) c.fillRect(x, 0, 1, h);
+      });
+      const veu = new THREE.Mesh(new THREE.PlaneGeometry(meia * 2, 7),
+        new THREE.MeshBasicMaterial({
+          map: veuTextura, color: 0x9a5bff, transparent: true, opacity: 0.35, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+      veu.position.set(qx, 3.5, qz);
+      veu.rotation.y = giroO;
+      // Marca luminosa no chão da vaga
+      const vaga = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), SLZ.materialLuz(0x19c8ff, 0.55));
+      vaga.rotation.x = -Math.PI / 2;
+      vaga.position.set(o.x, 0.13, o.z);
+      extrasOficina.add(letreiro, veu, vaga);
+      extrasOficina.userData = { veu, vaga };
+      cena.add(extrasOficina);
+    }
+
     // ---------- Transforma os lotes em malhas prontas ----------
     const listaBlocos = [];
     blocos.forEach((b) => {
@@ -660,9 +783,31 @@
 
     const ceu = criarCeu(cena);
 
+    const domo = ceu.children[0];
+    const lua = ceu.children[2];
+    const luaHalo = ceu.children[3];
+    const estrelas = ceu.children[1];
+    lua.material.transparent = true;
+
     // Só desenha o que está perto: o resto sumiria na neblina de qualquer jeito
     return {
+      ceu: { domo, lua, luaHalo, estrelas },
+      materiais: M,
+      // 0 = seco, 1 = molhado: o asfalto ganha reflexo e as poças de luz crescem
+      molhar(v) {
+        for (const m of [M.pista, M.pistaLarga]) {
+          m.roughness = THREE.MathUtils.lerp(0.95, 0.14, v);
+          m.metalness = THREE.MathUtils.lerp(0, 0.32, v);
+          m.envMapIntensity = THREE.MathUtils.lerp(0, 1.7, v);
+          m.color.setScalar(THREE.MathUtils.lerp(1, 0.58, v));
+        }
+        M.poca.opacity = 0.28 * (1 + 1.3 * v);
+        M.halo.size = 3.6 * (1 + 0.45 * v);
+      },
       atualizar(cameraPos, tempo) {
+        extrasOficina.visible = Math.hypot(oficina.x - cameraPos.x, oficina.z - cameraPos.z) < 420;
+        extrasOficina.userData.veu.material.opacity = 0.3 + 0.12 * Math.sin(tempo * 3);
+        extrasOficina.userData.vaga.material.opacity = 0.4 + 0.2 * Math.sin(tempo * 2.4);
         for (const b of listaBlocos) {
           b.grupo.visible = Math.hypot(b.x - cameraPos.x, b.z - cameraPos.z) < ALCANCE + BLOCO * 0.71;
         }
@@ -742,7 +887,12 @@
     return { nome, noMapa, x, z };
   });
 
+  pontosDeInteresse.push({
+    nome: 'Garage SLZ · Oficina de Tuning', noMapa: 'Garage SLZ', x: oficina.x, z: oficina.z, oficina: true,
+  });
+
   SLZ.mapa = {
+    oficina, distanciaCosta,
     pontosDeInteresse,
     ruas, cruzamentos, terras, limites, consultar, pontoNaRua, bairro, largada, emTerra, criar,
   };

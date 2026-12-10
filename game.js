@@ -10,6 +10,10 @@
  *   js/audio.js   sons sintetizados do carro e música offline
  *   js/radio.js   rádio do carro (offline e streaming)
  *   js/gps.js     rota, setas na pista e mapa completo
+ *   js/clima.js   chuva, asfalto molhado e ambiente sonoro
+ *   js/efeitos.js sombras de contato e fachos do trânsito
+ *   js/interior.js cabine (câmera em primeira pessoa)
+ *   js/tuning.js  Garage SLZ: peças instaladas e efeitos
  * ===================================================================== */
 (function () {
   'use strict';
@@ -75,25 +79,31 @@
   );
 
   // Apenas duas luzes na cena inteira
-  cena.add(new THREE.HemisphereLight(0x6a6cff, 0x140a20, 0.85));
+  const hemisferio = new THREE.HemisphereLight(0x6a6cff, 0x140a20, 0.85);
+  cena.add(hemisferio);
   const luar = new THREE.DirectionalLight(0x9fb4ff, 0.55);
   luar.position.set(30, 40, -20);
   cena.add(luar);
+  cena.add(camera); // a câmera leva as gotas do para-brisa
 
-  const mundo = SLZ.mapa.criar(cena);
   const reflexo = SLZ.carros.criarReflexo(renderizador);
+  const mundo = SLZ.mapa.criar(cena, reflexo);
   const jogador = SLZ.carros.criarJogador(cena, reflexo);
   const rastros = SLZ.carros.criarRastros(cena);
   const transito = SLZ.carros.criarTransito(cena, reflexo);
   const hud = SLZ.hud.criar();
   const carro = jogador.grupo;
   const gps = SLZ.gps.criar(cena);
+  const clima = SLZ.clima.criar(cena, camera, renderizador, mundo, { hemisferio, luar });
+  const efeitos = SLZ.efeitos.criar(cena, transito, jogador);
+  const interior = SLZ.interior.criar(jogador, camera);
+  const OFICINA = SLZ.mapa.oficina;
 
   /* ---------------------------------------------------------------
    * 3. ESTADO DO JOGO
    * ------------------------------------------------------------- */
   const estado = {
-    modo: 'menu',        // 'menu' | 'correndo' | 'pausado' | 'mapa' | 'saiu'
+    modo: 'menu',        // 'menu' | 'correndo' | 'pausado' | 'mapa' | 'oficina' | 'saiu'
     x: 0, z: 0,
     giro: 0,             // para onde o carro aponta
     rumo: 0,             // para onde o carro realmente se move (drift)
@@ -108,6 +118,8 @@
     protecao: 0,         // intervalo mínimo entre duas batidas
     giroCamera: 0,
     tempo: 0,
+    camera: 'terceira',  // 'terceira' | 'interna' (tecla C)
+    pertoOficina: false,
   };
 
   // Ponto de largada: Av. Litorânea, na altura de São Marcos, sentido leste
@@ -140,6 +152,12 @@
     el('despedida').hidden = modo !== 'saiu';
     el('hud').hidden = modo !== 'correndo' && modo !== 'pausado';
     el('tela-mapa').hidden = modo !== 'mapa';
+    el('tela-oficina').hidden = modo !== 'oficina';
+    if (modo !== 'correndo') {
+      el('aviso-oficina').hidden = true;
+      estado.pertoOficina = false;
+    }
+    atualizarBotaoClima();
     el('tela-som').hidden = true;
     // Fora da corrida os sons do carro ficam em silêncio (a rádio continua)
     if (modo !== 'correndo') SLZ.audio.carro(0, false, false, false, false);
@@ -150,9 +168,57 @@
     posicionarNaLargada();
     transito.reiniciar(estado.x, estado.z);
     transito.visivel(true);
+    efeitos.visivel(true);
     mudarModo('correndo');
     hud.atualizar(0, estado, transito.carros, true, gps);
   }
+
+  /* ---------- Clima (também no menu de pausa) ---------- */
+  const ROTULO_CLIMA = { auto: 'Clima: automático', limpo: 'Clima: noite limpa', chuva: 'Clima: chuva' };
+  function atualizarBotaoClima() {
+    el('botao-clima').textContent = ROTULO_CLIMA[clima.estado.modo];
+  }
+  el('botao-clima').addEventListener('click', (e) => {
+    const ordem = ['auto', 'limpo', 'chuva'];
+    clima.definir(ordem[(ordem.indexOf(clima.estado.modo) + 1) % ordem.length]);
+    atualizarBotaoClima();
+    e.currentTarget.blur();
+  });
+
+  /* ---------- Câmera: terceira ou primeira pessoa (tecla C) ---------- */
+  function definirCamera(tipo) {
+    estado.camera = tipo;
+    const interna = tipo === 'interna';
+    interior.visivel(interna);
+    document.body.classList.toggle('camera-interna', interna);
+    camera.near = interna ? 0.12 : 0.5;
+    camera.updateProjectionMatrix();
+  }
+
+  /* ---------- Garage SLZ ---------- */
+  const distanciaOficina = () => Math.hypot(estado.x - OFICINA.x, estado.z - OFICINA.z);
+  const numPortal = () => Math.hypot(estado.x - OFICINA.portal.x, estado.z - OFICINA.portal.z);
+  const montarOficina = SLZ.tuning.montarUI(el('oficina-conteudo'));
+  function entrarNaOficina() {
+    // O carro estaciona na vaga, virado para a saída
+    Object.assign(estado, { x: OFICINA.x, z: OFICINA.z, giro: OFICINA.giroSaida, rumo: OFICINA.giroSaida,
+      giroCamera: OFICINA.giroSaida, velocidade: 0, direcao: 0, nitroAtivo: false, drift: false });
+    animarCarro(0);
+    rastros.reiniciar(carro);
+    SLZ.audio.carro(0, false, false, false, false);
+    definirCamera('terceira');
+    mudarModo('oficina');
+    montarOficina();
+  }
+  function sairDaOficina() {
+    // Volta para a frente do portal, pronto para acelerar
+    estado.x = OFICINA.x + (OFICINA.portal.x - OFICINA.x) * 1.9;
+    estado.z = OFICINA.z + (OFICINA.portal.z - OFICINA.z) * 1.9;
+    estado.protecao = 1;
+    mudarModo('correndo');
+    hud.atualizar(0, estado, transito.carros, true, gps);
+  }
+  el('botao-sair-oficina').addEventListener('click', sairDaOficina);
 
   /* ---------- Mapa completo e GPS ---------- */
   const telaMapa = SLZ.gps.criarTela(gps, () => estado, escolherDestino);
@@ -242,6 +308,8 @@
   function irAoMenu() {
     posicionarNaLargada();
     transito.visivel(false); // no menu o carro posa sozinho
+    efeitos.visivel(false);
+    definirCamera('terceira');
     gps.limpar();
     tempoChegada = 0;
     el('chegada').hidden = true;
@@ -290,13 +358,8 @@
   /* ---------------------------------------------------------------
    * 5. PERSONALIZAÇÃO (cor do carro e do neon)
    * ------------------------------------------------------------- */
-  const OPCOES = {
-    pintura: [['Prata Original', '#b4b9c4'], ['Azul', '#2a35c8'], ['Vermelho', '#b3121f'], ['Preto', '#14141c'],
-      ['Amarelo', '#d9a406'], ['Verde', '#0f8a4a']],
-    neon: [['Roxo', '#a23bff'], ['Azul', '#19c8ff'], ['Rosa', '#ff2fb9'],
-      ['Verde', '#2bff7a'], ['Vermelho', '#ff2438'], ['Laranja', '#ff8a1f']],
-  };
-  const aplicar = { pintura: jogador.pintar, neon: jogador.neon };
+  const tuning = SLZ.tuning;
+  let efeitosTuning = tuning.efeitos();
 
   // localStorage pode estar bloqueado (ex.: aba anônima): o jogo segue sem salvar
   const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch (e) { /* ok */ } };
@@ -307,22 +370,44 @@
   ajustes.mudo = lembrado('slz-mudo') === '1';
   aplicarSom();
   SLZ.radio.mostrar();
-  // Campos para o jogador informar o endereço das rádios locais
+  // Campos para o jogador informar (ou trocar) o endereço das rádios
   SLZ.radio.estacoesOnline.forEach((estacao) => {
     const rotulo = document.createElement('label');
     rotulo.textContent = estacao.nome;
     const campo = document.createElement('input');
     campo.type = 'url';
-    campo.placeholder = 'cole aqui o link de streaming (https://…)';
-    campo.value = SLZ.radio.enderecoDe(estacao);
+    campo.placeholder = 'link de streaming (https://…) — vazio usa o padrão';
+    campo.value = lembrado('slz-radio-' + estacao.id) || '';
     campo.addEventListener('change', () => SLZ.radio.definirEndereco(estacao, campo.value));
     rotulo.appendChild(campo);
     el('campos-radio').appendChild(rotulo);
   });
 
-  Object.entries(OPCOES).forEach(([tipo, lista]) => {
-    const salvo = lembrado('slz-' + tipo);
-    const inicial = lista.some(([, cor]) => cor === salvo) ? salvo : lista[0][1];
+  // Peças visíveis do carro, de acordo com o que está instalado
+  let turbo = false;
+  function aplicarTuning() {
+    const t = tuning.estado;
+    jogador.pintar(t.pintura);
+    jogador.neon(t.neon);
+    jogador.acabamento(t.acabamento === 'fosco');
+    jogador.aerofolio(t.aero);
+    jogador.escada(t.escada);
+    turbo = t.escada;
+    el('selo-turbo').hidden = !turbo;
+    efeitosTuning = tuning.efeitos();
+    jogador.molhar(clima.estado.chuva);
+    sincronizarMenu();
+  }
+  tuning.aoMudar(aplicarTuning);
+
+  // Menu principal: atalhos de pintura, neon e escada (o resto fica na Garage SLZ)
+  function sincronizarMenu() {
+    for (const [tipo, lista] of [['pintura', tuning.PINTURAS], ['neon', tuning.NEONS]]) {
+      [...el('cores-' + tipo).children].forEach((b, i) => b.setAttribute('aria-pressed', String(lista[i][1] === tuning.estado[tipo])));
+    }
+    el('botao-escada').setAttribute('aria-pressed', String(tuning.estado.escada));
+  }
+  for (const [tipo, lista] of [['pintura', tuning.PINTURAS], ['neon', tuning.NEONS]]) {
     lista.forEach(([nome, cor]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -330,28 +415,13 @@
       b.style.setProperty('--cor', cor);
       b.title = nome;
       b.setAttribute('aria-label', nome);
-      b.setAttribute('aria-pressed', String(cor === inicial));
-      b.addEventListener('click', () => {
-        aplicar[tipo](cor);
-        lembrar('slz-' + tipo, cor);
-        [...b.parentElement.children].forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-      });
+      b.addEventListener('click', () => tuning.definir(tipo, cor));
       el('cores-' + tipo).appendChild(b);
     });
-    aplicar[tipo](inicial);
-  });
-
-  // Escada no teto: liga o Modo Turbo (um pouco mais de final e de nitro)
-  let turbo = false;
-  function definirTurbo(sim) {
-    turbo = sim;
-    jogador.escada(sim);
-    el('botao-escada').setAttribute('aria-pressed', String(sim));
-    el('selo-turbo').hidden = !sim;
-    lembrar('slz-escada', sim ? '1' : '0');
   }
-  el('botao-escada').addEventListener('click', () => definirTurbo(!turbo));
-  definirTurbo(lembrado('slz-escada') === '1');
+  el('botao-escada').addEventListener('click', () => tuning.definir('escada', !tuning.estado.escada));
+  aplicarTuning();
+  clima.definir(['auto', 'limpo', 'chuva'].includes(lembrado('slz-clima')) ? lembrado('slz-clima') : 'auto');
 
   /* ---------------------------------------------------------------
    * 6. TECLADO
@@ -374,6 +444,19 @@
       if (!e.repeat) alternarMudo();
       return;
     }
+    if (e.code === 'KeyC' && !e.repeat && estado.modo === 'correndo') {
+      definirCamera(estado.camera === 'interna' ? 'terceira' : 'interna');
+      return;
+    }
+    if (e.code === 'KeyT' && !e.repeat && (estado.modo === 'correndo' || estado.modo === 'pausado')) {
+      clima.definir(clima.estado.chuva > 0.5 || clima.estado.alvo ? 'limpo' : 'chuva');
+      return;
+    }
+    if (e.code === 'KeyE' && !e.repeat && estado.modo === 'correndo' && distanciaOficina() < OFICINA.raio) {
+      entrarNaOficina();
+      return;
+    }
+    if (e.code === 'Escape' && estado.modo === 'oficina') return sairDaOficina();
     if (e.code === 'KeyM') {
       if (e.repeat) return;
       if (estado.modo === 'mapa') fecharMapa();
@@ -412,10 +495,13 @@
     const shift = apertada('ShiftLeft', 'ShiftRight');
     const mao = teclas.has('Space');
 
-    const ganhoVel = turbo ? CONFIG.turbo.velocidade : 1;
+    const fx = efeitosTuning;
+    const chuva = clima.estado.chuva;
+    const ganhoVel = (turbo ? CONFIG.turbo.velocidade : 1) * fx.vmax;
     const velMaxima = CONFIG.velMaxima * ganhoVel;
     const velNitro = CONFIG.velNitro * ganhoVel;
-    const aceleracaoNitro = CONFIG.aceleracaoNitro * (turbo ? CONFIG.turbo.aceleracaoNitro : 1);
+    const aceleracaoNitro = CONFIG.aceleracaoNitro * (turbo ? CONFIG.turbo.aceleracaoNitro : 1) * fx.nitro;
+    const aceleracao = CONFIG.aceleracao * fx.acel;
     const nitroGasto = CONFIG.nitroGasto * (turbo ? CONFIG.turbo.gasto : 1);
 
     // Nitro: andando para frente e com carga (mínimo para religar)
@@ -432,12 +518,12 @@
       v = Math.min(v + aceleracaoNitro * dt, velNitro);
     } else if (freando) {
       if (v > 0) v = Math.max(v - CONFIG.freio * dt, 0);
-      else v = Math.max(v - CONFIG.aceleracao * 0.5 * dt, -CONFIG.velRe);
+      else v = Math.max(v - aceleracao * 0.5 * dt, -CONFIG.velRe);
     } else if (v > velMaxima) {
       v = Math.max(v - 18 * dt, velMaxima);
     } else if (acelerando) {
       const folga = 1 - Math.max(v, 0) / velMaxima;
-      v = Math.min(v + CONFIG.aceleracao * (0.25 + 0.75 * folga) * dt, velMaxima);
+      v = Math.min(v + aceleracao * (0.25 + 0.75 * folga) * dt, velMaxima);
     } else {
       v = Math.sign(v) * Math.max(Math.abs(v) - CONFIG.atrito * dt, 0);
     }
@@ -445,13 +531,15 @@
     // Direção: parado não vira; muito rápido vira menos
     estado.direcao = THREE.MathUtils.damp(estado.direcao, volante, 10, dt);
     const rapidez = Math.abs(v);
-    estado.drift = mao && rapidez > 8;
-    const curva = THREE.MathUtils.lerp(2.1, 1.05, THREE.MathUtils.clamp((rapidez - 20) / 45, 0, 1));
-    estado.giro -= estado.direcao * curva * (estado.drift ? 1.5 : 1) *
+    estado.drift = mao && rapidez > fx.limiarDrift;
+    const curva = THREE.MathUtils.lerp(2.1, 1.05, THREE.MathUtils.clamp((rapidez - 20) / 45, 0, 1)) * fx.curva;
+    estado.giro -= estado.direcao * curva * (estado.drift ? fx.curvaDrift : 1) *
       Math.min(rapidez / 9, 1) * Math.sign(v) * dt;
 
     // O rumo persegue o giro; com pouca aderência o carro sai de lado
-    const aderencia = estado.drift ? CONFIG.aderenciaDrift : CONFIG.aderencia;
+    // Na chuva o asfalto molhado tem menos aderência
+    const aderencia = (estado.drift ? CONFIG.aderenciaDrift * fx.aderenciaDrift : CONFIG.aderencia * fx.aderencia) *
+      (1 - 0.16 * chuva);
     estado.rumo += menorAngulo(estado.giro - estado.rumo) * (1 - Math.exp(-aderencia * dt));
 
     estado.x -= Math.sin(estado.rumo) * v * dt;
@@ -549,8 +637,8 @@
     const proporcao = estado.velocidade / CONFIG.velMaxima;
     carro.position.set(estado.x, 0, estado.z);
     carro.rotation.y = estado.giro;
-    jogador.carroceria.rotation.z = estado.direcao * 0.05 * proporcao;
-    jogador.carroceria.position.y = Math.sin(estado.tempo * 38) * 0.006 * Math.abs(proporcao);
+    jogador.carroceria.rotation.z = estado.direcao * 0.05 * proporcao * efeitosTuning.rolagem;
+    jogador.carroceria.position.y = efeitosTuning.altura + Math.sin(estado.tempo * 38) * 0.006 * Math.abs(proporcao);
     for (const { eixo, roda, dianteira } of jogador.rodas) {
       roda.rotation.x -= (estado.velocidade / jogador.raioRoda) * dt;
       if (dianteira) eixo.rotation.y = -estado.direcao * 0.38;
@@ -559,8 +647,12 @@
       chama.visible = estado.nitroAtivo;
       chama.scale.z = 0.8 + Math.random() * 0.6;
     }
-    const tamanho = apertada('KeyS', 'ArrowDown') || teclas.has('Space') ? 2 : 1.1;
+    const freando = estado.modo === 'correndo' && (apertada('KeyS', 'ArrowDown') || teclas.has('Space')) && estado.velocidade > 0.5;
+    const tamanho = freando ? 2.3 : 1.1;
     for (const h of jogador.halosLanterna) h.scale.set(tamanho, tamanho, 1);
+    jogador.freio(freando ? 1 : 0);
+    const acelerando = estado.modo === 'correndo' && apertada('KeyW', 'ArrowUp');
+    jogador.escape(estado.nitroAtivo ? 1 : (acelerando ? 0.25 : 0), estado.nitroAtivo);
   }
 
   let recuo = 7.8;
@@ -581,6 +673,35 @@
     const ganho = Math.min(Math.max(estado.velocidade, 0) / CONFIG.velMaxima, 1);
     const fov = estado.nitroAtivo ? CONFIG.fovNitro : CONFIG.fovNormal + ganho * 6;
     ajustarFov(THREE.MathUtils.damp(camera.fov, fov, 4, dt));
+  }
+
+  // Primeira pessoa: os olhos do piloto, dentro da cabine
+  function cameraInterna(dt) {
+    const o = interior.olhos;
+    const c = Math.cos(estado.giro);
+    const sn = Math.sin(estado.giro);
+    estado.tremor = Math.max(0, estado.tremor - dt * 1.8);
+    const balanco = estado.tremor * 0.12 + (estado.nitroAtivo ? 0.006 : 0);
+    camera.position.set(
+      estado.x + o.x * c + o.z * sn + (Math.random() - 0.5) * balanco,
+      o.y + jogador.carroceria.position.y + (Math.random() - 0.5) * balanco,
+      estado.z - o.x * sn + o.z * c
+    );
+    // O olhar acompanha o rumo (no drift o piloto olha para onde está indo)
+    const guinada = estado.giro + menorAngulo(estado.rumo - estado.giro) * 0.4 - estado.direcao * 0.05;
+    camera.lookAt(camera.position.x - Math.sin(guinada) * 20, camera.position.y - 0.28, camera.position.z - Math.cos(guinada) * 20);
+    camera.rotateZ(-jogador.carroceria.rotation.z * 0.6);
+    const ganho = Math.min(Math.max(estado.velocidade, 0) / CONFIG.velMaxima, 1);
+    ajustarFov(THREE.MathUtils.damp(camera.fov, estado.nitroAtivo ? 98 : 78 + ganho * 8, 4, dt));
+  }
+
+  // Oficina: órbita em volta do carro, que fica na vaga
+  let anguloOficina = 0.6;
+  function cameraOficina(dt) {
+    anguloOficina += dt * 0.25;
+    camera.position.set(estado.x + Math.sin(anguloOficina) * 6.6, 1.9, estado.z + Math.cos(anguloOficina) * 6.6);
+    camera.lookAt(estado.x + 1.2, 0.8, estado.z);
+    ajustarFov(52);
   }
 
   // Menu: órbita lenta em volta do carro parado
@@ -630,14 +751,43 @@
       transito.atualizar(dt, estado.x, estado.z);
       animarCarro(dt);
       rastros.atualizar(dt, carro, estado.velocidade, estado.nitroAtivo);
-      cameraCorrida(dt);
+      if (estado.camera === 'interna') cameraInterna(dt);
+      else cameraCorrida(dt);
+      atualizarOficinaProxima();
       if (gps.atualizar(dt, estado.x, estado.z, estado.tempo)) chegou();
       if (tempoChegada > 0 && (tempoChegada -= dt) <= 0) el('chegada').hidden = true;
       SLZ.audio.carro(estado.velocidade, apertada('KeyW', 'ArrowUp'), estado.nitroAtivo, estado.drift, true);
       hud.atualizar(dt, estado, transito.carros, false, gps);
     } else if (estado.modo === 'menu' || estado.modo === 'saiu') {
       cameraMenu(dt);
+    } else if (estado.modo === 'oficina') {
+      animarCarro(dt);
+      cameraOficina(dt);
     }
+    // Ambiente: chuva, mar e câmera interna (a cabine abafa o som de fora)
+    const praia = THREE.MathUtils.clamp((230 - SLZ.mapa.distanciaCosta(estado.x, estado.z)) / 170, 0, 1);
+    clima.atualizar(dt, estado.tempo, camera.position, estado.camera === 'interna' && estado.modo === 'correndo', praia);
+    jogador.molhar(clima.estado.chuva);
+    transito.molhar(clima.estado.chuva);
+    efeitos.atualizar(camera.position, estado.x, estado.z, estado.giro, clima.estado.chuva);
+    if (estado.camera === 'interna') {
+      interior.atualizar(dt, estado.direcao, Math.abs(estado.velocidade) * 3.6,
+        SLZ.audio.rotacao(), estado.nitroAtivo, clima.estado.chuva);
+    } else {
+      interior.atualizar(dt, estado.direcao, 0, 0, false, 0);
+    }
+  }
+
+  // Aviso "Pressione E": perto do portal da Garage SLZ
+  function atualizarOficinaProxima() {
+    const d = distanciaOficina();
+    const perto = d < OFICINA.raio;
+    if (perto !== estado.pertoOficina) {
+      estado.pertoOficina = perto;
+      el('aviso-oficina').hidden = !perto;
+    }
+    // Atravessar o portal devagar também abre a oficina
+    if (perto && numPortal() < 4 && Math.abs(estado.velocidade) < 11 && estado.protecao <= 0) entrarNaOficina();
   }
 
   function quadro() {
@@ -656,7 +806,7 @@
   });
 
   // Acesso para depuração no console do navegador (F12)
-  SLZ.jogo = { estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa };
+  SLZ.jogo = { estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa, clima, tuning, interior, definirCamera, entrarNaOficina, sairDaOficina };
 
   irAoMenu();
   quadro();

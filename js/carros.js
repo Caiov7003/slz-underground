@@ -55,12 +55,12 @@
   // Barra inclinada entre dois pontos [z, y] (colunas, limpadores, antena)
   const giroX = new THREE.Quaternion();
   const eixoX = new THREE.Vector3(1, 0, 0);
-  function barra(lote, x, [z1, y1], [z2, y2], largura, espessura) {
+  function barra(lote, x, [z1, y1], [z2, y2], largura, espessura, cor = 0xffffff) {
     giroX.setFromAxisAngle(eixoX, -Math.atan2(y2 - y1, z2 - z1));
     lote.juntar(caixa, new THREE.Matrix4().compose(
       new THREE.Vector3(x, (y1 + y2) / 2, (z1 + z2) / 2), giroX,
       new THREE.Vector3(largura, espessura, Math.hypot(z2 - z1, y2 - y1))
-    ));
+    ), cor);
   }
 
   function halo(cor, tamanho, opacidade = 1) {
@@ -275,6 +275,7 @@
     });
     const interior = new THREE.MeshLambertMaterial({ color: 0x1a1a22, emissive: 0x07070b });
     const tubo = new THREE.MeshBasicMaterial({ color: 0xa23bff });
+    pintura.userData = { rug: 0.34, env: 1.15, fosco: false };
     const materiais = { pintura, preto, fosco, cromo, interior, tubo };
     const lotes = {};
     Object.keys(materiais).forEach((nome) => { lotes[nome] = new Lote(); });
@@ -313,9 +314,7 @@
       bloco(lotes.interior, 0.2, 0.12, 0.09, x, 1.41, 0.2);     // encostos de cabeça
     }
     bloco(lotes.interior, 1.2, 0.24, 0.14, 0, 1.17, 1.08);      // banco traseiro
-    const volante = new THREE.TorusGeometry(0.14, 0.022, 6, 16);
-    volante.rotateX(-0.35);
-    lotes.preto.juntar(volante, matriz(-0.34, 1.18, -0.5));
+    // (o volante, que gira, é criado em interior.js)
 
     // Caixas de roda: fundo escuro e moldura
     const arco = new THREE.TorusGeometry(0.425, 0.028, 6, 18, Math.PI);
@@ -469,7 +468,8 @@
     // Neon, faróis e reflexo das lanternas: brilho desenhado no chão
     const matNeon = SLZ.materialLuz(0xa23bff, 1);
     carro.add(planoNoChao(4.2, 6.2, matNeon, 0.1));
-    carro.add(planoNoChao(3.2, 3.6, SLZ.materialLuz(0xff1838, 0.35), 0.12, 3.3));
+    const aroPlano = SLZ.materialLuz(0xff1838, 0.35);
+    carro.add(planoNoChao(3.2, 3.6, aroPlano, 0.12, 3.3));
     const facho = SLZ.textura(64, 128, (c) => {
       c.scale(1, 3); // um brilho alongado para cada farol, sem tocar as bordas
       for (const x of [22, 42]) {
@@ -482,9 +482,75 @@
     });
     carro.add(planoNoChao(9, 20, SLZ.materialLuz(0xbfd8ff, 0.38, facho), 0.11, -11));
 
+    // Aerofólios (3 modelos; só o escolhido aparece)
+    const aerofolios = [null, new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    {
+      const montar = (indice, fn) => {
+        const a = new Lote();
+        const b = new Lote();
+        fn(a, b);
+        aerofolios[indice].add(new THREE.Mesh(a.geometria(), pintura), new THREE.Mesh(b.geometria(), preto));
+        aerofolios[indice].visible = false;
+        carroceria.add(aerofolios[indice]);
+      };
+      // 1: aerofólio baixo "esportivo", sobre o vidro traseiro
+      montar(1, (cor, pre) => {
+        bloco(cor, 1.5, 0.04, 0.3, 0, 1.2, 1.9);
+        for (const x of [-0.55, 0.55]) bloco(pre, 0.05, 0.14, 0.08, x, 1.12, 1.84);
+      });
+      // 2: asa GT alta, com laterais
+      montar(2, (cor, pre) => {
+        bloco(cor, 1.62, 0.05, 0.44, 0, 1.52, 1.92);
+        for (const x of [-0.82, 0.82]) bloco(cor, 0.04, 0.2, 0.5, x, 1.5, 1.92);
+        for (const x of [-0.5, 0.5]) bloco(pre, 0.06, 0.5, 0.08, x, 1.27, 1.86);
+      });
+      // 3: spoiler de teto (aba curta sobre o vidro traseiro)
+      montar(3, (cor, pre) => {
+        const aba = silhueta([['M', 0, 0], ['L', -0.28, 0.0], ['Q', -0.3, 0.1, -0.22, 0.12], ['L', 0, 0.06]], 1.38, 0.01, 3);
+        cor.juntar(aba, matriz(0, 1.43, 1.38));
+        for (const x of [-0.62, 0.62]) bloco(pre, 0.05, 0.1, 0.18, x, 1.42, 1.44);
+      });
+    }
+
+    // Brilho do escapamento no nitro (um sprite por saída) e luz de freio
+    const brilhoEscape = [-0.5, 0.5].map((x) => {
+      const h = halo(0xffb060, 1.2, 0);
+      h.position.set(x, 0.28, 2.2);
+      carroceria.add(h);
+      return h;
+    });
+
     cena.add(carro);
     return {
       grupo: carro, carroceria, rodas, chamas, halosLanterna, raioRoda: 0.36,
+      pinturaMat: pintura, aerofolios,
+      // freio: 0 a 1. Lanternas e reflexo vermelho no chão ficam mais fortes
+      freio(v) {
+        for (const h of halosLanterna) h.material.opacity = 0.55 + 0.45 * v;
+        aroPlano.opacity = 0.35 + 0.45 * v;
+      },
+      escape(v, nitro) {
+        for (const h of brilhoEscape) {
+          h.material.opacity = Math.min(1, v * 0.55 + (nitro ? 0.5 : 0));
+          h.material.color.set(nitro ? 0x66ccff : 0xffa050);
+          const t = (nitro ? 2.6 : 1.1) * (0.85 + Math.random() * 0.3) * (0.4 + v);
+          h.scale.set(t, t, 1);
+        }
+      },
+      molhar(v) {
+        pintura.roughness = THREE.MathUtils.lerp(pintura.userData.rug, 0.2, v * (pintura.userData.fosco ? 0.3 : 1));
+        pintura.envMapIntensity = THREE.MathUtils.lerp(pintura.userData.env, 1.7, v * (pintura.userData.fosco ? 0.3 : 1));
+      },
+      // Acabamento: metálico (reflexo forte) ou fosco
+      acabamento(fosco) {
+        pintura.userData.fosco = fosco;
+        pintura.metalness = fosco ? 0.1 : 0.62;
+        pintura.userData.rug = fosco ? 0.88 : 0.34;
+        pintura.userData.env = fosco ? 0.35 : 1.15;
+        pintura.roughness = pintura.userData.rug;
+        pintura.envMapIntensity = pintura.userData.env;
+      },
+      aerofolio(n) { aerofolios.forEach((g, i) => { if (g) g.visible = i === n; }); },
       pintar(cor) { pintura.color.set(cor); },
       neon(cor) { matNeon.color.set(cor); tubo.color.set(cor); },
       escada(sim) { escada.visible = sim; },
@@ -675,11 +741,50 @@
     rodasDe(onibus.detalhe, 1.13, [-3.1, 3.2], 0.5);
     luzesDe(onibus.luz, 5.1, 0.92, 0.82);
 
+
+    // Moto de rua: quadro, tanque, guidão, farol, lanterna, rodas finas e piloto de capacete
+    const moto = { pintura: new Lote(), detalhe: new Lote(), luz: new Lote() };
+    {
+      const { pintura: P, detalhe: D, luz: L } = moto;
+      const esfera = new THREE.SphereGeometry(1, 10, 8);
+      for (const z of [-0.68, 0.68]) {
+        D.juntar(cilindro, matriz(0, 0.32, z, 0, 0.1, 0.32, 0.32), BORRACHA);        // pneu fino
+        D.juntar(cilindro, matriz(0.0, 0.32, z, 0, 0.12, 0.2, 0.2), ACO);            // aro
+      }
+      barra(D, 0, [-0.68, 0.32], [-0.52, 0.98], 0.07, 0.06, ACO);                          // garfo
+      barra(D, 0.12, [0.68, 0.32], [0.3, 0.55], 0.04, 0.05, 0x15151a);                          // balança
+      peca(D, 0x15151a, 0.12, 0.1, 0.9, 0, 0.55, 0.05);                                // quadro
+      peca(D, 0x2a2b33, 0.32, 0.3, 0.42, 0, 0.42, 0.02);                               // motor
+      D.juntar(cilindro, matriz(0.18, 0.46, 0.0, 0, 0.1, 0.08, 0.08), ACO);
+      peca(P, 0, 0.3, 0.2, 0.46, 0, 0.88, -0.2);                                       // tanque
+      peca(P, 0, 0.26, 0.12, 0.34, 0, 0.82, 0.62);                                     // rabeta
+      peca(D, 0x101014, 0.26, 0.09, 0.52, 0, 0.8, 0.28);                               // banco
+      peca(D, 0x15151a, 0.74, 0.04, 0.05, 0, 1.02, -0.5);                              // guidão
+      for (const lado of [-1, 1]) {
+        peca(D, 0x15151a, 0.05, 0.12, 0.05, lado * 0.38, 1.06, -0.5);                  // manoplas e espelhos
+        peca(D, 0x15151a, 0.14, 0.09, 0.02, lado * 0.42, 1.16, -0.5);
+        peca(D, ACO, 0.07, 0.07, 0.62, lado * 0.2, 0.3, 0.55);                         // escapamento
+        barra(D, lado * 0.2, [0.28, 0.42], [0.3, 0.5], 0.05, 0.05, ACO);
+      }
+      peca(L, 0xf4f8ff, 0.2, 0.2, 0.1, 0, 0.92, -0.64);                                // farol
+      peca(L, 0xff1c3c, 0.18, 0.08, 0.05, 0, 0.84, 0.97);                              // lanterna
+      // Piloto: tronco inclinado, braços no guidão, pernas, capacete com viseira
+      barra(D, 0, [0.3, 0.88], [-0.12, 1.34], 0.36, 0.26, 0xd9782b);
+      D.juntar(caixa, matriz(0, 1.28, 0.14, 0, 0.38, 0.5, 0.28), 0xd9782b);
+      for (const lado of [-1, 1]) {
+        barra(D, lado * 0.24, [-0.12, 1.26], [-0.5, 1.04], 0.09, 0.09, 0xd9782b);
+        barra(D, lado * 0.2, [0.3, 0.86], [-0.1, 0.46], 0.14, 0.14, 0x1d2a4a);
+      }
+      D.juntar(esfera, matriz(0, 1.66, -0.1, 0, 0.19, 0.2, 0.22), 0xe9e9f0);
+      D.juntar(caixa, matriz(0, 1.66, -0.28, 0, 0.26, 0.09, 0.08), 0x10131c);
+    }
+
     // meio = metade do comprimento; pontos/raio = círculos de colisão
     return [
       { nome: 'hatch', ...hatch, qtd: 10, meio: 1.95, raio: 1.0, pontos: [-1.0, 1.0], massa: 1, y: 0.72, x: 0.55 },
       { nome: 'sedan', ...sedan, qtd: 8, meio: 2.3, raio: 1.0, pontos: [-1.35, 0, 1.35], massa: 1.1, y: 0.72, x: 0.55 },
       { nome: 'caminhonete', ...pickup, qtd: 5, meio: 2.45, raio: 1.05, pontos: [-1.45, 0, 1.45], massa: 1.5, y: 0.72, x: 0.55 },
+      { nome: 'moto', ...moto, qtd: 6, meio: 1.0, raio: 0.45, pontos: [-0.5, 0.5], massa: 0.35, y: 0.88, x: 0 },
       { nome: 'onibus', ...onibus, qtd: 3, meio: 5.1, raio: 1.3, pontos: [-3.8, -1.9, 0, 1.9, 3.8], massa: 3, y: 0.92, x: 0.82 },
     ];
   }
@@ -721,7 +826,7 @@
       for (let i = 0; i < modelo.qtd; i++) {
         carros.push({
           modelo, partes, vaga: i, rua: 0, s: 0, sentido: 1, velocidade: 0, cruzeiro: 0,
-          x: 0, z: 0, giro: 0, batido: 0, empurraX: 0, empurraZ: 0,
+          x: 0, z: 0, giro: 0, batido: 0, empurraX: 0, empurraZ: 0, freando: false,
         });
       }
     });
@@ -740,6 +845,7 @@
     }
     const halosFrente = pontos(0xcfe8ff, 1.7);
     const halosTras = pontos(0xff2040, 1.4);
+    const halosFreio = pontos(0xff1030, 3.1);   // acendem só quando o veículo está freando
 
     const ponto = {};
     // Posição desejada: na faixa da direita da rua
@@ -835,6 +941,7 @@
     function desenhar() {
       const hf = halosFrente.geometry.attributes.position;
       const ht = halosTras.geometry.attributes.position;
+      const hb = halosFreio.geometry.attributes.position;
       carros.forEach((c, i) => {
         objeto.position.set(c.x, 0, c.z);
         objeto.rotation.y = c.giro;
@@ -848,16 +955,22 @@
           const lx = k ? x : -x;
           hf.setXYZ(i * 2 + k, c.x + lx * co - z * se, y, c.z - lx * se - z * co);
           ht.setXYZ(i * 2 + k, c.x + lx * co + z * se, y + 0.06, c.z - lx * se + z * co);
+          hb.setXYZ(i * 2 + k, c.x + lx * co + z * se, c.freando ? y + 0.06 : -50, c.z - lx * se + z * co);
         }
       });
       for (const m of malhas) m.instanceMatrix.needsUpdate = true;
       hf.needsUpdate = true;
       ht.needsUpdate = true;
+      hb.needsUpdate = true;
     }
 
-    const todos = [...malhas, halosFrente, halosTras];
+    const todos = [...malhas, halosFrente, halosTras, halosFreio];
     return {
       carros,
+      molhar(v) {
+        matPintura.roughness = THREE.MathUtils.lerp(0.36, 0.2, v);
+        matPintura.envMapIntensity = THREE.MathUtils.lerp(1.1, 1.7, v);
+      },
       visivel(sim) { todos.forEach((m) => { m.visible = sim; }); },
       reiniciar(jx, jz) {
         carros.forEach((c) => { c.x = c.z = 1e6; });
@@ -879,6 +992,7 @@
             continue;
           }
           const desejada = bloqueado(c, jx, jz) ? 0 : c.cruzeiro;
+          c.freando = desejada < c.velocidade - 0.6;
           c.velocidade = THREE.MathUtils.damp(c.velocidade, desejada, desejada ? 1.5 : 6, dt);
           avancar(c, c.velocidade * dt);
           const p = alvo(c);

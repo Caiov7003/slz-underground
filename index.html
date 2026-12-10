@@ -90,6 +90,9 @@
       <span><kbd>Shift</kbd> nitro</span>
       <span><kbd>P</kbd> / <kbd>Esc</kbd> pausar</span>
       <span><kbd>M</kbd> mapa</span>
+      <span><kbd>C</kbd> câmera</span>
+      <span><kbd>E</kbd> oficina</span>
+      <span><kbd>T</kbd> chuva</span>
       <span><kbd>R</kbd> <kbd>+</kbd> <kbd>−</kbd> rádio</span>
       <span><kbd>N</kbd> mudo</span>
       <span><kbd>F11</kbd> tela cheia</span>
@@ -102,9 +105,23 @@
       <h2>Pausado</h2>
       <button id="botao-continuar" class="botao principal" type="button">Continuar</button>
       <button id="botao-mapa" class="botao" type="button">Mapa (M)</button>
+      <button id="botao-clima" class="botao" type="button">Clima: automático</button>
       <button id="botao-som-pausa" class="botao" type="button">Som e rádio</button>
       <button id="botao-menu" class="botao" type="button">Menu principal</button>
     </div>
+  </div>
+
+  <!-- Aviso de proximidade da Garage SLZ -->
+  <div id="aviso-oficina" class="aviso-oficina" hidden>Garage SLZ · pressione <kbd>E</kbd> para entrar</div>
+
+  <!-- Garage SLZ: oficina de tuning -->
+  <div id="tela-oficina" class="tela-oficina" hidden>
+    <aside>
+      <h2>Garage SLZ</h2>
+      <p class="dica">Tudo fica salvo neste computador. O carro mostra as peças na hora.</p>
+      <div id="oficina-conteudo"></div>
+      <button id="botao-sair-oficina" class="botao principal" type="button">Sair da oficina (Esc)</button>
+    </aside>
   </div>
 
   <!-- Mapa completo com GPS -->
@@ -125,7 +142,7 @@
       <h2>Som e rádio</h2>
       <label>Volume geral<input id="volume-geral" type="range" min="0" max="100" value="80"></label>
       <button id="botao-mudo" class="botao" type="button" aria-pressed="false">Som: ligado</button>
-      <p>Rádios online: cole o link de streaming (MP3/AAC) que a emissora permite usar. Estações sem link ficam fora do dial.</p>
+      <p>Rádios brasileiras online (sintonizadas pela internet; sem sinal, o jogo volta para a rádio offline). Se uma emissora mudar de endereço, cole aqui o link de streaming (MP3/AAC) dela.</p>
       <div id="campos-radio"></div>
       <button id="botao-fechar-som" class="botao principal" type="button">Pronto</button>
     </div>
@@ -149,6 +166,10 @@
   <script src="js/audio.js"></script>
   <script src="js/radio.js"></script>
   <script src="js/gps.js"></script>
+  <script src="js/tuning.js"></script>
+  <script src="js/interior.js"></script>
+  <script src="js/clima.js"></script>
+  <script src="js/efeitos.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

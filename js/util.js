@@ -104,6 +104,28 @@
     }
   };
 
+  // Ícone da Garage SLZ (círculo neon com uma chave inglesa), usado nos mapas.
+  SLZ.iconeOficina = function (c, x, y, r) {
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = '#1a0b3a';
+    c.strokeStyle = '#19c8ff';
+    c.lineWidth = Math.max(1.5, r * 0.18);
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.rotate(-Math.PI / 4);
+    c.fillStyle = '#e9c7ff';
+    c.fillRect(-r * 0.12, -r * 0.45, r * 0.24, r * 0.95);   // cabo
+    c.beginPath();
+    c.arc(0, -r * 0.5, r * 0.3, 0, Math.PI * 2);            // cabeça
+    c.fill();
+    c.fillStyle = '#1a0b3a';
+    c.fillRect(-r * 0.1, -r * 0.88, r * 0.2, r * 0.38);     // boca da chave
+    c.restore();
+  };
+
   // Atalho para montar matrizes de posição / rotação em Y / escala.
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
