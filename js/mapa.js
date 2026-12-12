@@ -452,6 +452,78 @@
       folhas.push(folha);
     }
 
+    // ---------- Relevo: máscara (0 = plano perto da água e das pontes) ----------
+    {
+      const C = 40;
+      const x0 = limites.x0 - C * 4;
+      const z0 = limites.z0 - C * 4;
+      const w = Math.ceil((limites.x1 - limites.x0) / C) + 8;
+      const h = Math.ceil((limites.z1 - limites.z0) / C) + 8;
+      const dist = new Float32Array(w * h);
+      const caixas = terras.map((p) => {
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        p.forEach(([x, z]) => { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); });
+        return [a, b, c, d];
+      });
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const x = x0 + (i + 0.5) * C;
+          const z = z0 + (j + 0.5) * C;
+          let terra = false;
+          for (let k = 0; k < terras.length && !terra; k++) {
+            const bb = caixas[k];
+            if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+            const p = terras[k];
+            let dentro = false;
+            for (let a = 0, b = p.length - 1; a < p.length; b = a++) {
+              if ((p[a][1] > z) !== (p[b][1] > z) &&
+                  x < ((p[b][0] - p[a][0]) * (z - p[a][1])) / (p[b][1] - p[a][1]) + p[a][0]) dentro = !dentro;
+            }
+            terra = dentro;
+          }
+          dist[j * w + i] = terra ? 1e3 : 0;
+        }
+      }
+      // Pontes e beira das pontes também ficam planas
+      ruas.filter((r) => r.ponte).forEach((r) => {
+        for (const sg of r.segmentos) {
+          for (let t = 0; t <= sg.comprimento; t += C * 0.5) {
+            const i = Math.floor((sg.ax + sg.dx * t - x0) / C);
+            const j = Math.floor((sg.az + sg.dz * t - z0) / C);
+            if (i >= 0 && j >= 0 && i < w && j < h) dist[j * w + i] = 0;
+          }
+        }
+      });
+      // Distância (em células) até a água: duas passadas
+      const R2 = Math.SQRT2;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        let v = dist[j * w + i];
+        if (i > 0) v = Math.min(v, dist[j * w + i - 1] + 1);
+        if (j > 0) {
+          v = Math.min(v, dist[(j - 1) * w + i] + 1);
+          if (i > 0) v = Math.min(v, dist[(j - 1) * w + i - 1] + R2);
+          if (i < w - 1) v = Math.min(v, dist[(j - 1) * w + i + 1] + R2);
+        }
+        dist[j * w + i] = v;
+      }
+      for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+        let v = dist[j * w + i];
+        if (i < w - 1) v = Math.min(v, dist[j * w + i + 1] + 1);
+        if (j < h - 1) {
+          v = Math.min(v, dist[(j + 1) * w + i] + 1);
+          if (i < w - 1) v = Math.min(v, dist[(j + 1) * w + i + 1] + R2);
+          if (i > 0) v = Math.min(v, dist[(j + 1) * w + i - 1] + R2);
+        }
+        dist[j * w + i] = v;
+      }
+      const dados = new Uint8Array(w * h);
+      for (let k = 0; k < dados.length; k++) {
+        const t = THREE.MathUtils.clamp((dist[k] - 2.5) / 6, 0, 1);
+        dados[k] = Math.round(t * t * (3 - 2 * t) * 255);
+      }
+      SLZ.relevo.definir(dados, w, h, x0, z0, C);
+    }
+
     // ---------- Ruas e calçadas ----------
     ruas.forEach((r, indice) => {
       const p = r.pontos;
@@ -505,6 +577,75 @@
       );
     });
 
+    // ---------- Modelos 3D (.glb) instanciados ----------
+    const D = (SLZ.modelos && SLZ.modelos.dados) || {};
+    const povoadores = [];
+    const ajustar = (m, extra) => {
+      const c = m.clone();
+      c.metalness = Math.min(c.metalness || 0, 0.15);
+      c.roughness = Math.max(c.roughness || 0.8, 0.8);
+      c.envMap = null;
+      c.userData = {};
+      if (extra) Object.assign(c, extra);
+      return c;
+    };
+    const partesDe = (obj, geoFn) => {
+      const l = [];
+      obj.traverse((o) => {
+        if (o.isMesh) l.push({ geometria: geoFn ? geoFn(o.geometry) : o.geometry, material: ajustar(o.material) });
+      });
+      return l;
+    };
+    const novoPov = (partes, capacidade, raio) => {
+      const p = SLZ.povoar.criar(cena, partes, capacidade, raio);
+      povoadores.push(p);
+      return p;
+    };
+    let poste = null;
+    if (D.poste) {
+      let eixoX = 0;
+      let eixoZ = 0;
+      let pontas = null;
+      D.poste.traverse((o) => {
+        if (o.isMesh) {
+          const p = o.geometry.attributes.position;
+          let n = 0;
+          for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.6) { eixoX += p.getX(i); eixoZ += p.getZ(i); n++; }
+          eixoX /= n || 1; eixoZ /= n || 1;
+        }
+        if (o.userData && o.userData.pontas) pontas = o.userData.pontas;
+      });
+      pontas = (pontas || [[-2.1, 8, 0], [2.1, 8, 0]]).map(([x, y, z]) => [x - eixoX, y, z - eixoZ]);
+      poste = {
+        pontas,
+        pov: novoPov(partesDe(D.poste, (g) => g.clone().translate(-eixoX, 0, -eixoZ)), 220, 230),
+      };
+    }
+    let palma = null;
+    if (D.palmeira) palma = { pov: novoPov(partesDe(D.palmeira).map((p) => { p.material.side = THREE.DoubleSide; return p; }), 160, 190) };
+    const protos = [];
+    if (D.predios) {
+      D.predios.children.forEach((no) => {
+        const info = no.userData || {};
+        if (!info.altura) return;
+        protos.push({
+          nome: no.name.replace(/^p_/, ''), largura: info.largura, altura: info.altura, fundo: info.fundo,
+          pov: novoPov(partesDe(no, (g) => g), 260, 330),
+        });
+      });
+    }
+    const protoPor = (nome) => protos.find((p) => p.nome === nome);
+    let estrada = null;
+    if (D.estrada) {
+      const partes = partesDe(D.estrada);
+      partes.forEach((p) => {
+        p.material.envMap = reflexo;
+        p.material.envMapIntensity = 0;
+        p.material.color.setScalar(0.8);
+      });
+      estrada = { pov: novoPov(partes, 420, 270), materiais: partes.map((p) => p.material) };
+    }
+
     // ---------- Postes (alternando os lados) ----------
     const ponto = {};
     ruas.forEach((r, indice) => {
@@ -517,6 +658,18 @@
         const z = ponto.z + nz * (r.meia + 0.9);
         if (consultar(x, z).margem < 0.4) continue; // cairia dentro de um cruzamento
         const giro = Math.atan2(nz, -nx); // braço apontando para a pista
+        if (poste) {
+          poste.pov.adicionar(x, z, giro);
+          const co = Math.cos(giro);
+          const si = Math.sin(giro);
+          for (const [tx, ty, tz] of poste.pontas) {
+            bloco(x, z).halos.push(x + tx * co + tz * si, ty - 0.1, z - tx * si + tz * co);
+          }
+          const px = x - nx * 4;
+          const pz = z - nz * 4;
+          lote(x, z, 'poca').quad([px - 7, pz - 7], [px + 7, pz - 7], [px + 7, pz + 7], [px - 7, pz + 7], 0.08);
+          continue;
+        }
         const m = matriz(x, 0, z, giro);
         lote(x, z, 'solido').juntar(haste, m, 0x3a3a52);
         lote(x, z, 'solido').juntar(braco, m, 0x3a3a52);
@@ -556,6 +709,11 @@
     // ---------- Coqueiros (orla e canteiros) ----------
     function coqueiro(x, z) {
       if (!emTerra(x, z) || consultar(x, z).margem < 1.4) return;
+      if (palma) {
+        const e = aleatorio(0.8, 1.25);
+        palma.pov.adicionar(x, z, aleatorio(0, Math.PI * 2), e, e * aleatorio(0.9, 1.15), e);
+        return;
+      }
       const m = matriz(x, 0, z, aleatorio(0, Math.PI * 2), 1, aleatorio(0.85, 1.3), 1);
       const destino = lote(x, z, 'solido');
       tronco.forEach((g) => destino.juntar(g, m, 0x4a3328));
@@ -590,6 +748,20 @@
       lote(x, z, 'azulejo').juntar(caixa, matriz(x, 3.5, z, 0, largura, 7, fundo));
       lote(x, z, 'solido').juntar(caixa, matriz(x, 7.3, z, 0, largura + 0.8, 0.7, fundo + 0.8), 0x7a3524);
     }
+    // Giro que vira a fachada (+z do modelo) para a rua mais próxima
+    function orientar(x, z) {
+      let menor = Infinity;
+      let gx = 0;
+      let gz = 1;
+      for (const sg of segmentos) {
+        const t = Math.max(0, Math.min(sg.comprimento, (x - sg.ax) * sg.dx + (z - sg.az) * sg.dz));
+        const px = sg.ax + sg.dx * t;
+        const pz = sg.az + sg.dz * t;
+        const d = Math.hypot(x - px, z - pz);
+        if (d < menor) { menor = d; gx = px - x; gz = pz - z; }
+      }
+      return Math.atan2(gx, gz);
+    }
     const alturas = { "Ponta d'Areia": 40, 'Renascença': 36, 'São Marcos': 24, 'São Francisco': 24 };
     for (let gx = limites.x0; gx <= limites.x1; gx += 21) {
       for (let gz = limites.z0; gz <= limites.z1; gz += 21) {
@@ -607,8 +779,50 @@
         // Entre a Litorânea e o mar fica a areia da praia
         if (folgaDaPraia(x, z)) continue;
         const nome = bairro(x, z);
-        if (nome === 'Centro Histórico') casarao(x, z, largura, fundo);
+        if (protos.length) {
+          const baixos = ['Laundrette', 'PawnShop1', 'Liquor'];
+          const altos = ['Paramount1', 'Filler_Housing', 'Filler_GunShop', 'Clinic2', 'group84'];
+          const historico = nome === 'Centro Histórico';
+          const lista = (historico ? baixos : altos.concat(baixos.slice(0, 2))).map((n) => protos.find((p) => p.nome.endsWith(n))).filter(Boolean);
+          const pr = lista[Math.floor(aleatorio(0, lista.length)) % lista.length];
+          const alvo = historico ? aleatorio(7, 11) : aleatorio(12, alturas[nome] || 24);
+          const sx = THREE.MathUtils.clamp(largura * 1.15 / pr.largura, 0.3, 0.85);
+          const sz = THREE.MathUtils.clamp(fundo * 1.15 / pr.fundo, 0.3, 0.85);
+          const sy = THREE.MathUtils.clamp(alvo / pr.altura, 0.6, 2.3);
+          pr.pov.adicionar(x, z, orientar(x, z), sx, sy, sz);
+        } else if (nome === 'Centro Histórico') casarao(x, z, largura, fundo);
         else predio(x, z, largura, aleatorio(7, alturas[nome] || 18), fundo);
+      }
+    }
+
+    // ---------- Vias com o modelo estrada.glb (por cima do asfalto procedural) ----------
+    if (estrada) {
+      ruas.forEach((r, indice) => {
+        const larg = r.meia * 2;
+        const comp = larg * 1.5;
+        for (let d = comp / 2; d < r.comprimento - comp * 0.3; d += comp) {
+          // Cruzamentos ficam com o piso liso procedural
+          if (r.cruzamentos.some((c) => Math.abs(c.s - d) < ruas[c.outra].meia + comp * 0.45)) continue;
+          pontoNaRua(indice, d, ponto);
+          estrada.pov.adicionar(ponto.x, ponto.z, Math.atan2(ponto.dx, ponto.dz), larg, 1, larg, 0.05 + indice * 0.006);
+        }
+      });
+    }
+
+    // ---------- Orla: fileira baixa de restaurantes e quiosques na Litorânea ----------
+    if (protos.length) {
+      const lit = ruas.findIndex((r) => r.nome === 'Av. Litorânea');
+      const baixos = ['Laundrette', 'PawnShop1', 'Liquor'].map((n) => protos.find((p) => p.nome.endsWith(n))).filter(Boolean);
+      for (let d = 30; lit >= 0 && d < ruas[lit].comprimento - 30; d += 38) {
+        pontoNaRua(lit, d, ponto);
+        for (const lado of [-1, 1]) {
+          const off = ruas[lit].meia + 11;
+          const x = ponto.x - ponto.dz * off * lado;
+          const z = ponto.z + ponto.dx * off * lado;
+          if (!emTerra(x, z) || consultar(x, z).margem < 4 || !folgaDaPraia(x, z)) continue;
+          const pr = baixos[Math.floor(aleatorio(0, baixos.length)) % baixos.length];
+          pr.pov.adicionar(x, z, Math.atan2(ponto.dz * lado, -ponto.dx * lado) + (lado < 0 ? Math.PI : 0), 0.5, aleatorio(0.55, 0.75), 0.5);
+        }
       }
     }
 
@@ -728,6 +942,33 @@
       cena.add(extrasOficina);
     }
 
+    // ---------- Terreno: triângulos pequenos para acompanhar o relevo ----------
+    terras.forEach((poligono) => {
+      const pontos = poligono.map(([x, z]) => new THREE.Vector2(x, z));
+      const pilha = THREE.ShapeUtils.triangulateShape(pontos, []).map(([a, b, c]) => [poligono[a], poligono[b], poligono[c]]);
+      while (pilha.length) {
+        const t = pilha.pop();
+        let maior = 0;
+        let ia = 0;
+        for (let i = 0; i < 3; i++) {
+          const a = t[i];
+          const b = t[(i + 1) % 3];
+          const l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          if (l > maior) { maior = l; ia = i; }
+        }
+        if (maior > 56) {
+          const a = t[ia];
+          const b = t[(ia + 1) % 3];
+          const c = t[(ia + 2) % 3];
+          const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          pilha.push([a, m, c], [m, b, c]);
+        } else {
+          lote((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3, 'solido')
+            .tri(t[0], t[1], t[2], -0.1, 0x0d0b18);
+        }
+      }
+    });
+
     // ---------- Transforma os lotes em malhas prontas ----------
     const listaBlocos = [];
     blocos.forEach((b) => {
@@ -749,10 +990,6 @@
     const terreno = new Lote();
     const areia = new Lote();
     terras.forEach((poligono) => {
-      const pontos = poligono.map(([x, z]) => new THREE.Vector2(x, z));
-      THREE.ShapeUtils.triangulateShape(pontos, []).forEach(([a, b, c]) => {
-        terreno.quad(poligono[a], poligono[b], poligono[c], poligono[c], -0.1, undefined, 0x0d0b18);
-      });
       // Faixa de areia/cais acompanhando a costa, voltada para dentro da terra
       poligono.forEach((a, i) => {
         const b = poligono[(i + 1) % poligono.length];
@@ -782,6 +1019,7 @@
     cena.add(mar);
 
     const ceu = criarCeu(cena);
+    ceu.traverse((o) => { if (o.material) o.material.userData.semRelevo = true; });
 
     const domo = ceu.children[0];
     const lua = ceu.children[2];
@@ -793,6 +1031,7 @@
     return {
       ceu: { domo, lua, luaHalo, estrelas },
       materiais: M,
+      povoadores, estrada,
       // 0 = seco, 1 = molhado: o asfalto ganha reflexo e as poças de luz crescem
       molhar(v) {
         for (const m of [M.pista, M.pistaLarga]) {
@@ -801,10 +1040,19 @@
           m.envMapIntensity = THREE.MathUtils.lerp(0, 1.7, v);
           m.color.setScalar(THREE.MathUtils.lerp(1, 0.58, v));
         }
+        if (estrada) {
+          for (const m of estrada.materiais) {
+            m.roughness = THREE.MathUtils.lerp(0.95, 0.14, v);
+            m.metalness = THREE.MathUtils.lerp(0, 0.32, v);
+            m.envMapIntensity = THREE.MathUtils.lerp(0, 1.7, v);
+            m.color.setScalar(THREE.MathUtils.lerp(0.8, 0.5, v));
+          }
+        }
         M.poca.opacity = 0.28 * (1 + 1.3 * v);
         M.halo.size = 3.6 * (1 + 0.45 * v);
       },
-      atualizar(cameraPos, tempo) {
+      atualizar(cameraPos, tempo, camera, dt = 0.016) {
+        if (camera) for (const p of povoadores) p.atualizar(camera, dt);
         extrasOficina.visible = Math.hypot(oficina.x - cameraPos.x, oficina.z - cameraPos.z) < 420;
         extrasOficina.userData.veu.material.opacity = 0.3 + 0.12 * Math.sin(tempo * 3);
         extrasOficina.userData.vaga.material.opacity = 0.4 + 0.2 * Math.sin(tempo * 2.4);

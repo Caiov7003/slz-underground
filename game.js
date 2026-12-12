@@ -15,7 +15,7 @@
  *   js/interior.js cabine (câmera em primeira pessoa)
  *   js/tuning.js  Garage SLZ: peças instaladas e efeitos
  * ===================================================================== */
-(function () {
+window.SLZ_iniciar = function () {
   'use strict';
   const SLZ = window.SLZ;
   const el = (id) => document.getElementById(id);
@@ -795,7 +795,8 @@
     const real = relogio.getDelta();
     if (estado.modo === 'correndo') vigiarDesempenho(real);
     passo(Math.min(real, 0.05));
-    mundo.atualizar(camera.position, estado.tempo);
+    camera.position.y += SLZ.relevo.altura(camera.position.x, camera.position.z); // relevo
+    mundo.atualizar(camera.position, estado.tempo, camera, real);
     renderizador.render(cena, camera);
   }
 
@@ -806,8 +807,8 @@
   });
 
   // Acesso para depuração no console do navegador (F12)
-  SLZ.jogo = { estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa, clima, tuning, interior, definirCamera, entrarNaOficina, sairDaOficina };
+  SLZ.jogo = { cena, mundo, estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa, clima, tuning, interior, definirCamera, entrarNaOficina, sairDaOficina };
 
   irAoMenu();
   quadro();
-})();
+};

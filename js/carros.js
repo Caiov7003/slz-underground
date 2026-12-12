@@ -377,9 +377,12 @@
     capo.position.set(0, 0.994, -1.23);
     carroceria.add(capo);
 
+    const corpoProc = carroceria.children.slice(); // peças geométricas (trocadas pelo .glb, se houver)
+    const halosFrente = [];
     const halosLanterna = [];
     for (const x of [-0.56, 0.56]) {
       const frente = halo(0xbfe4ff, 0.75);
+      halosFrente.push(frente);
       frente.position.set(x, 0.73, -2.1);
       const tras = halo(0xff1838, 0.95, 0.75);
       tras.position.set(x, 0.84, 2.08);
@@ -520,9 +523,102 @@
       return h;
     });
 
+    // ---- Troca pelo modelo 3D (assets/models/carro-principal.glb) ----
+    // O .glb já vem otimizado (tools/otimizar-modelos.mjs): escala em metros, frente
+    // para -Z, centro em z=0, pneus no chão (y=0) e rodas em nós com pivô no eixo.
+    let raioRoda = 0.36;
+    let escadaModelo = null;
+    let corpoGlbRef = null;
+    const modelo = SLZ.modelos && SLZ.modelos.dados && SLZ.modelos.dados.carro;
+    if (modelo) {
+      const matFarol = new THREE.MeshBasicMaterial({ color: 0xfff1cf });
+      const matLanterna = new THREE.MeshBasicMaterial({ color: 0xc8101c });
+      const matLaranja = new THREE.MeshLambertMaterial({ color: 0xd98a1f });
+      const matPneu = new THREE.MeshLambertMaterial({ color: 0x0e0e11 });
+      const matAro = new THREE.MeshStandardMaterial({ color: 0xcfd4de, metalness: 0.85, roughness: 0.28, envMap: reflexo });
+      const porNome = {
+        pintura, preto, plastico: fosco, laranja: matLaranja, escada: matLaranja,
+        vidro, farol: matFarol, lanterna: matLanterna,
+      };
+      const caixaDe = (obj) => new THREE.Box3().setFromObject(obj);
+      const carregarNo = (no) => {
+        no.traverse((o) => {
+          if (!o.isMesh) return;
+          const nome = o.name.replace(/_(pneu|aro)$/, '');
+          if (/_pneu$/.test(o.name)) o.material = matPneu;
+          else if (/_aro$/.test(o.name)) o.material = matAro;
+          else o.material = porNome[nome] || preto;
+          o.frustumCulled = false;
+        });
+      };
+      carregarNo(modelo);
+      const rodasModelo = [];
+      modelo.children.slice().forEach((no) => { if (/^roda_/.test(no.name)) rodasModelo.push(no); });
+      rodasModelo.forEach((no) => modelo.remove(no));
+      corpoProc.forEach((o) => carroceria.remove(o));
+      const corpoGlb = new THREE.Group();
+      corpoGlb.name = 'carro-glb';
+      modelo.children.slice().forEach((no) => {
+        if (no.name === 'escada') escadaModelo = no;
+        corpoGlb.add(no);
+      });
+      carroceria.add(corpoGlb);
+      corpoGlbRef = corpoGlb;
+      if (escadaModelo) escadaModelo.visible = false;
+      escada.visible = false;
+      escada.parent && escada.parent.remove(escada);
+
+      // Rodas: o pivô do nó é o centro da roda
+      rodas.forEach((r) => {
+        const alvo = rodasModelo.reduce((m, no) => {
+          const d = Math.hypot(no.position.x - r.eixo.position.x, no.position.z - r.eixo.position.z);
+          return !m || d < m.d ? { no, d } : m;
+        }, null);
+        if (!alvo) return;
+        r.roda.clear();
+        r.eixo.position.copy(alvo.no.position);
+        alvo.no.position.set(0, 0, 0);
+        r.dianteira = alvo.no.name.charAt(5) === 'd';
+        alvo.no.children.slice().forEach((c) => r.roda.add(c));
+        const gr = caixaDe(r.roda);
+        raioRoda = (gr.max.y - gr.min.y) / 2;
+      });
+
+      // Medidas do corpo (sem as rodas) para alinhar luzes e efeitos
+      const medidas = caixaDe(corpoGlb);
+      const larg = medidas.max.x - medidas.min.x;
+      const frenteZ = medidas.min.z;
+      const trasZ = medidas.max.z;
+      const teto = medidas.max.y;
+      const luz = (nome) => {
+        const o = corpoGlb.getObjectByName(nome);
+        return o ? caixaDe(o) : null;
+      };
+      const bFarol = luz('farol');
+      const bLanterna = luz('lanterna');
+      halosFrente.forEach((h, i) => {
+        const lado = i === 0 ? -1 : 1;
+        const bx = bFarol ? (bFarol.max.x - bFarol.min.x) : larg;
+        h.position.set(lado * (bFarol ? Math.max(larg * 0.28, bx * 0.5 - 0.15) : larg * 0.3),
+          bFarol ? (bFarol.min.y + bFarol.max.y) / 2 : 0.7, frenteZ - 0.08);
+      });
+      halosLanterna.forEach((h, i) => {
+        const lado = i === 0 ? -1 : 1;
+        h.position.set(lado * larg * 0.3, bLanterna ? (bLanterna.min.y + bLanterna.max.y) / 2 : 0.8, trasZ + 0.08);
+      });
+      // Neon: tubos sob as soleiras
+      const neonLote = new Lote();
+      for (const lado of [-1, 1]) bloco(neonLote, 0.05, 0.04, (trasZ - frenteZ) * 0.55, lado * (larg / 2 - 0.12), 0.2, 0);
+      carroceria.add(new THREE.Mesh(neonLote.geometria(), tubo));
+      // Escapamento, chamas e aerofólios acompanham a traseira e o teto do modelo
+      chamas.forEach((c, i) => c.position.set((i === 0 ? -1 : 1) * larg * 0.28, 0.28, trasZ));
+      brilhoEscape.forEach((h, i) => h.position.set((i === 0 ? -1 : 1) * larg * 0.28, 0.28, trasZ + 0.1));
+      aerofolios.forEach((g) => { if (g) g.position.set(0, teto - 1.54, trasZ - 1.98); });
+    }
+
     cena.add(carro);
     return {
-      grupo: carro, carroceria, rodas, chamas, halosLanterna, raioRoda: 0.36,
+      grupo: carro, carroceria, rodas, chamas, halosLanterna, raioRoda,
       pinturaMat: pintura, aerofolios,
       // freio: 0 a 1. Lanternas e reflexo vermelho no chão ficam mais fortes
       freio(v) {
@@ -553,7 +649,10 @@
       aerofolio(n) { aerofolios.forEach((g, i) => { if (g) g.visible = i === n; }); },
       pintar(cor) { pintura.color.set(cor); },
       neon(cor) { matNeon.color.set(cor); tubo.color.set(cor); },
-      escada(sim) { escada.visible = sim; },
+      // Primeira pessoa: esconde a carcaça do .glb (teto, colunas, painel) para não tampar a visão
+      temModelo: !!modelo,
+      modoInterno(sim) { if (corpoGlbRef) rodas.forEach((r) => { r.eixo.visible = !sim; }); },
+      escada(sim) { escada.visible = sim; if (escadaModelo) escadaModelo.visible = sim; },
     };
   }
 

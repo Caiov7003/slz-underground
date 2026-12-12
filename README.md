@@ -90,3 +90,12 @@ npm run dist   # gera os .exe (no Windows)
 - `vendor/`: Three.js e fonte Orbitron (com licenças)
 - `electron-main.js`, `package.json`: app para Windows
 - `.github/workflows/build-windows.yml`: build automático
+
+
+## Modelos 3D (.glb)
+
+Os modelos ficam em `assets/models/` (carro, estrada, prédios, palmeira e poste) e são carregados offline pelo
+`vendor/GLTFLoader.js`. São versões otimizadas (~4 MB no total); os originais pesados estão em `assets/fontes/`
+(fora do pacote do `.exe`). Para regenerar: `node tools/otimizar-modelos.mjs` (precisa de `@gltf-transform/*`, `sharp`
+e `meshoptimizer`). Postes, palmeiras, prédios e trechos de via são desenhados com `InstancedMesh` (`js/povoar.js`)
+e o relevo (`js/relevo.js`) é aplicado no shader de vértices. Se um `.glb` falhar, o jogo usa a versão geométrica.

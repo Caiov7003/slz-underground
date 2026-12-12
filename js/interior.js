@@ -177,9 +177,11 @@
     bloco(lote, 0.04, 0.4, 1.7, 0.8, 0.82, 0.15, 0x1d1d28);                  // porta direita
     bloco(lote, 0.05, 0.05, 1.4, -0.78, 1.04, 0.15, 0x2d2d3a);               // apoio de braço
     bloco(lote, 0.05, 0.05, 1.4, 0.78, 1.04, 0.15, 0x2d2d3a);
-    bloco(lote, 1.4, 0.025, 1.8, 0, 1.465, 0.5, 0x23232e);                   // forro do teto
-    bloco(lote, 1.4, 0.04, 0.25, 0, 1.455, -0.5, 0x23232e);
-    for (const lado of [-1, 1]) {
+    if (!jogador.temModelo) {                                               // o carro .glb já tem teto e colunas
+      bloco(lote, 1.4, 0.025, 1.8, 0, 1.465, 0.5, 0x23232e);                // forro do teto
+      bloco(lote, 1.4, 0.04, 0.25, 0, 1.455, -0.5, 0x23232e);
+    }
+    for (const lado of jogador.temModelo ? [] : [-1, 1]) {
       barra(lote, lado * 0.74, [-0.93, 0.99], [-0.36, 1.46], 0.09, 0.08, 0x15151d);   // coluna A
       barra(lote, lado * 0.77, [0.36, 1.0], [0.34, 1.5], 0.06, 0.1, 0x15151d);          // coluna B
       barra(lote, lado * 0.74, [1.72, 1.02], [1.42, 1.44], 0.08, 0.17, 0x15151d);       // coluna C
@@ -279,6 +281,7 @@
       grupo,
       visivel(sim) {
         grupo.visible = sim;
+        if (jogador.modoInterno) jogador.modoInterno(sim);
         if (!sim) gotas.visible = false;
       },
       // direcao: -1 a 1 (volante). giroMotor: 0 a 1

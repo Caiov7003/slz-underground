@@ -166,7 +166,7 @@
     if (!ctx) return;
     alvo(sons.chuvaGanho.gain, chuva * 0.55, 0.4);
     alvo(sons.gotasGanho.gain, chuva * sons.chuvaGotasBase, 0.4);
-    alvo(sons.marGanho.gain, praia * praia * 0.8, 0.3);
+    alvo(sons.marGanho.gain, praia * praia * 0.22, 0.3)  // mar suave (~28% do volume anterior);
     alvo(sons.ambFiltro.frequency, interior ? 1700 : 9000, 0.12);
     alvo(sons.ambGanho.gain, interior ? 0.7 : 1, 0.12);
   }
