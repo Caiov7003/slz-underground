@@ -23,7 +23,8 @@
       "game.js",
       "electron-main.js",
       "js/**/*",
-      "vendor/**/*"
+      "vendor/**/*",
+      "assets/models/**/*"
     ],
     "directories": { "output": "dist", "buildResources": "build" },
     "win": {
