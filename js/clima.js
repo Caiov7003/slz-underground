@@ -60,6 +60,7 @@
       vertexShader: VERTICE, fragmentShader: FRAGMENTO,
       transparent: true, depthWrite: false, fog: false,
     });
+    material.userData.semRelevo = true;
     const chuvaPontos = new THREE.Points(geo, material);
     chuvaPontos.frustumCulled = false;
     chuvaPontos.visible = false;

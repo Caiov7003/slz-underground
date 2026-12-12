@@ -93,6 +93,19 @@
       }
     }
 
+    // Triângulo no chão (pontos [x, z]); a face aponta para cima
+    tri(a, b, c, y, cor = 0xffffff) {
+      corTemp.set(cor);
+      const sentido = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const p = sentido < 0 ? [a, b, c] : [a, c, b];
+      for (const q of p) {
+        this.pos.push(q[0], y, q[1]);
+        this.nor.push(0, 1, 0);
+        this.uv.push(0, 0);
+        this.cor.push(corTemp.r, corTemp.g, corTemp.b);
+      }
+    }
+
     geometria() {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));

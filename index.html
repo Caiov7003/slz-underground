@@ -159,7 +159,11 @@
 
   <!-- Tudo local: o jogo roda 100% offline -->
   <script src="vendor/three.min.js"></script>
+  <script src="vendor/GLTFLoader.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/modelos.js"></script>
+  <script src="js/relevo.js"></script>
+  <script src="js/povoar.js"></script>
   <script src="js/mapa.js"></script>
   <script src="js/carros.js"></script>
   <script src="js/hud.js"></script>
@@ -171,5 +175,10 @@
   <script src="js/clima.js"></script>
   <script src="js/efeitos.js"></script>
   <script src="game.js"></script>
+  <script>
+    // Carrega os modelos .glb locais e só então liga o jogo
+    SLZ.modelos.carregarTodos().then(function () { window.SLZ_iniciar(); },
+      function () { window.SLZ_iniciar(); });
+  </script>
 </body>
 </html>

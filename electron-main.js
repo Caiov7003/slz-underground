@@ -41,6 +41,7 @@ function criarJanela() {
 app.commandLine.appendSwitch('force_high_performance_gpu');
 // A rádio pode começar a tocar sem exigir um clique extra
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('allow-file-access-from-files'); // modelos .glb lidos de assets/models
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
