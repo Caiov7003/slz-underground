@@ -807,7 +807,7 @@ window.SLZ_iniciar = function () {
   });
 
   // Acesso para depuração no console do navegador (F12)
-  SLZ.jogo = { cena, mundo, estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa, clima, tuning, interior, definirCamera, entrarNaOficina, sairDaOficina };
+  SLZ.jogo = { jogador, cena, mundo, estado, transito, renderizador, teclas, passo, CONFIG, gps, telaMapa, clima, tuning, interior, definirCamera, entrarNaOficina, sairDaOficina };
 
   irAoMenu();
   quadro();

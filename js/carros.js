@@ -529,6 +529,7 @@
     let raioRoda = 0.36;
     let escadaModelo = null;
     let corpoGlbRef = null;
+    let ladoCasca = () => {};
     const modelo = SLZ.modelos && SLZ.modelos.dados && SLZ.modelos.dados.carro;
     if (modelo) {
       const matFarol = new THREE.MeshBasicMaterial({ color: 0xfff1cf });
@@ -552,6 +553,14 @@
         });
       };
       carregarNo(modelo);
+      // O modelo é de casca fina com faces para os dois lados (teto, traseira e colunas só aparecem
+      // com material de dois lados). Na 1ª pessoa volta ao lado de fora, para não tapar a visão.
+      const matsCasca = [pintura, preto, fosco, matLaranja, vidro, matFarol, matLanterna];
+      ladoCasca = (dois) => matsCasca.forEach((m) => {
+        m.side = dois ? THREE.DoubleSide : THREE.FrontSide;
+        m.needsUpdate = true;
+      });
+      ladoCasca(true);
       const rodasModelo = [];
       modelo.children.slice().forEach((no) => { if (/^roda_/.test(no.name)) rodasModelo.push(no); });
       rodasModelo.forEach((no) => modelo.remove(no));
@@ -651,7 +660,7 @@
       neon(cor) { matNeon.color.set(cor); tubo.color.set(cor); },
       // Primeira pessoa: esconde a carcaça do .glb (teto, colunas, painel) para não tampar a visão
       temModelo: !!modelo,
-      modoInterno(sim) { if (corpoGlbRef) rodas.forEach((r) => { r.eixo.visible = !sim; }); },
+      modoInterno(sim) { if (corpoGlbRef) { rodas.forEach((r) => { r.eixo.visible = !sim; }); ladoCasca(!sim); } },
       escada(sim) { escada.visible = sim; if (escadaModelo) escadaModelo.visible = sim; },
     };
   }
