@@ -59,13 +59,13 @@ window.SLZ_iniciar = function () {
   let renderizador;
   try {
     renderizador = new THREE.WebGLRenderer({
-      canvas: el('jogo'), antialias: true, powerPreference: 'high-performance',
+      canvas: el('jogo'), antialias: window.devicePixelRatio < 1.5, powerPreference: 'high-performance',
     });
   } catch (erro) {
     mostrarErro('Seu navegador não conseguiu iniciar o WebGL.');
     return;
   }
-  let proporcaoPixel = Math.min(window.devicePixelRatio, 1.5);
+  let proporcaoPixel = Math.min(window.devicePixelRatio, 1.25);
   renderizador.setPixelRatio(proporcaoPixel);
   renderizador.setSize(window.innerWidth, window.innerHeight);
   renderizador.shadowMap.enabled = false; // sem sombras dinâmicas
@@ -542,14 +542,24 @@ window.SLZ_iniciar = function () {
       (1 - 0.16 * chuva);
     estado.rumo += menorAngulo(estado.giro - estado.rumo) * (1 - Math.exp(-aderencia * dt));
 
+    // Pneu de lado raspa o asfalto: quanto maior o ângulo entre o carro e o rumo, mais velocidade se perde
+    // (menos com o freio de mão, para o drift continuar divertido; menos ainda com o nitro)
+    const lado = Math.abs(Math.sin(menorAngulo(estado.giro - estado.rumo)));
+    if (lado > 0.02 && rapidez > 2) {
+      const raspa = (estado.drift ? 1.1 : 2.6) * (1 - 0.15 * chuva) * (estado.nitroAtivo ? 0.5 : 1);
+      v *= Math.exp(-raspa * lado * dt);
+    }
+
     estado.x -= Math.sin(estado.rumo) * v * dt;
     estado.z -= Math.cos(estado.rumo) * v * dt;
     estado.distancia += rapidez * dt;
     estado.velocidade = v;
 
     estado.protecao = Math.max(0, estado.protecao - dt);
+    estado.cdBorda = Math.max(0, (estado.cdBorda || 0) - dt);
+    estado.cdColisao = Math.max(0, (estado.cdColisao || 0) - dt);
     colidirComBordas(dt);
-    colidirComTransito();
+    colidirComTransito(dt);
   }
 
   // Meio-fio: devolve o carro para a rua, perde velocidade e alinha
@@ -571,8 +581,21 @@ window.SLZ_iniciar = function () {
     const impacto = fx * nx + fz * nz; // 1 = de frente, 0 = raspando
     if (impacto <= 0) return;
 
+    // Lado da borda em relação ao carro (para o giro de reação)
+    const esquerda = nx * -Math.cos(estado.rumo) + nz * Math.sin(estado.rumo);
     if (impacto > 0.5 && Math.abs(estado.velocidade) > 15) bater(impacto * 0.6);
-    estado.velocidade *= Math.exp(-impacto * impacto * 6 * dt);
+    if (impacto > 0.2 && estado.cdBorda <= 0 && Math.abs(estado.velocidade) > 4) {
+      // Batida: perde velocidade na proporção do impacto, recua um pouco e gira para longe da borda
+      estado.cdBorda = 0.3;
+      estado.velocidade *= 1 - Math.min(0.15 + 0.6 * impacto * impacto, 0.7);
+      estado.x -= fx * 0.25 * impacto;
+      estado.z -= fz * 0.25 * impacto;
+      const chute = -Math.sign(esquerda || 1) * sentido * Math.min(0.06 + 0.22 * impacto, 0.25);
+      estado.giro += chute;
+      estado.rumo += chute * 0.6;
+    }
+    // Encostado na borda: raspar custa velocidade (nada de deslizar como no gelo)
+    estado.velocidade *= Math.exp(-(1.2 + 5 * impacto) * dt);
     // Direção paralela à borda
     const tx = fx - nx * impacto;
     const tz = fz - nz * impacto;
@@ -586,7 +609,7 @@ window.SLZ_iniciar = function () {
 
   // Cada veículo vira uma fileira de círculos (o ônibus usa mais)
   const MEUS = { raio: 1.0, pontos: [-1.05, 1.05] };
-  function colidirComTransito() {
+  function colidirComTransito(dt) {
     for (const c of transito.carros) {
       const alcance = c.modelo.meio + 4;
       if (Math.abs(c.x - estado.x) > alcance || Math.abs(c.z - estado.z) > alcance) continue;
@@ -599,22 +622,31 @@ window.SLZ_iniciar = function () {
           if (sobra <= 0 || d === 0) continue;
           const nx = dx / d;
           const nz = dz / d;
-          // Separa os dois (o mais pesado se mexe menos)
+          // Separa os dois com um pequeno excesso, para não ficarem grudados
           const parte = 0.4 / c.modelo.massa;
-          estado.x -= nx * sobra * (1 - parte);
-          estado.z -= nz * sobra * (1 - parte);
-          c.x += nx * sobra * parte;
-          c.z += nz * sobra * parte;
+          estado.x -= nx * sobra * 1.15 * (1 - parte);
+          estado.z -= nz * sobra * 1.15 * (1 - parte);
+          c.x += nx * sobra * 1.15 * parte;
+          c.z += nz * sobra * 1.15 * parte;
           // Velocidade de aproximação define a força da batida
           const meu = -(Math.sin(estado.rumo) * nx + Math.cos(estado.rumo) * nz) * estado.velocidade;
           const dele = -(Math.sin(c.giro) * nx + Math.cos(c.giro) * nz) * c.velocidade;
           const choque = meu - dele;
-          if (choque > 3 && c.batido <= 0) {
+          if (choque > 3 && c.batido <= 0 && estado.cdColisao <= 0) {
             bater(Math.min(choque / 30, 1));
-            estado.velocidade *= 0.4;
-            c.batido = 2;
+            // Perda proporcional ao choque + giro de reação (para longe do outro carro)
+            estado.velocidade *= 1 - Math.min(0.2 + choque / 50, 0.7);
+            const esq = nx * -Math.cos(estado.rumo) + nz * Math.sin(estado.rumo);
+            const chute = -Math.sign(esq || 1) * Math.min(0.05 + choque / 120, 0.22);
+            estado.giro += chute;
+            estado.rumo += chute * 0.6;
+            estado.cdColisao = 0.35;
+            c.batido = 0.8;
             c.empurraX = (nx * choque * 0.5) / c.modelo.massa;
             c.empurraZ = (nz * choque * 0.5) / c.modelo.massa;
+          } else if (sobra > 0.05) {
+            // Encostados, sem nova pancada: atrito de contato
+            estado.velocidade *= Math.exp(-3 * dt);
           }
         }
       }
