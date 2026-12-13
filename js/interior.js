@@ -199,9 +199,9 @@
     };
     if (glb) Object.assign(OLHOS, { x: -0.34, y: 1.31, z: 0.04 });
     const P = glb
-      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.09, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 0.95, voZ: -0.4,
+      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.075, quadroZ: -0.62, capeloY: 1.25, voX: -0.34, voY: 0.95, voZ: -0.4,
           espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7,
-          painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.16, maosRotX: 0.08, maosX: 0, maosY: -0.1, maosZ: 0.04 }
+          painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.12, maosRotX: 0.08, maosX: 0, maosY: 0.0, maosZ: 0.03 }
       : { painelY: 1.075, painelH: 0.2, quadroY: 1.285, quadroZ: -0.7, capeloY: 1.215, voX: -0.34, voY: 1.16, voZ: -0.5,
           espelhoY: 1.385, espelhoZ: -0.46, limpY: 1.0, limpZ: -0.9 };
     SLZ.cockpit = { P };
@@ -230,6 +230,13 @@
       clarear(dash, 0x07070b, 0x1c1c24);
       dash.position.set(0, P.painelTopo, P.painelZ);
       grupo.add(dash);
+      // Fecha a fresta entre o topo do painel e o capô (por ali vazava a rua)
+      const fresta = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.07),
+        new THREE.MeshBasicMaterial({ color: 0x0b0b12, side: THREE.DoubleSide }));
+      fresta.position.set(0, P.painelTopo - 0.01, P.painelZ - 0.2);
+      fresta.rotation.x = -0.3;
+      grupo.add(fresta);
+      SLZ.cockpitFresta = fresta;
     }
 
     // Instrumentos
@@ -238,7 +245,7 @@
       new THREE.MeshBasicMaterial({ map: painel.textura }));
     quadro.position.set(-0.34, P.quadroY, P.quadroZ);
     quadro.rotation.x = glb ? -0.75 : -0.3;
-    if (glb) quadro.scale.setScalar(0.66);
+    if (glb) quadro.scale.setScalar(0.55);
     grupo.add(quadro);
 
     // Volante, com as mãos presas ao aro
@@ -285,7 +292,7 @@
     }
     if (!temMaos) giroVolante.add(new THREE.Mesh(pele.geometria(), escuro), new THREE.Mesh(manga.geometria(), escuro));
     jogador.carroceria.add(volante);   // o volante aparece também na terceira pessoa
-    SLZ.cockpit = { P, volante, giroVolante, maosGrupo, quadro };
+    SLZ.cockpit = { P, volante, giroVolante, maosGrupo, quadro, grupo, dash };
 
     // Retrovisor interno com um reflexo estilizado da estrada atrás
     const espelhoTex = SLZ.textura(128, 40, (c, w, h) => {
