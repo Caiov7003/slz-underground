@@ -7,7 +7,7 @@ Jogo de corrida 3D noturno em São Luís–MA (Three.js, Electron, GitHub Pages)
 Acordado com o usuário: toda vez que mexer em algo (mesmo um ajuste pequeno) na `main`, lançar uma release nova, sem precisar pedir. Só deixa de lançar se o usuário disser explicitamente, naquele pedido, para não lançar. Passos:
 
 1. Incrementar a versão em `package.json` (e `package-lock.json`, se existir): patch para correções, minor para novidades, major para mudanças grandes.
-2. Fazer commit e push na `main`. O GitHub Actions (`.github/workflows/build-windows.yml`) gera o instalador e o portátil e **publica a release automaticamente** (`build-<número da execução>`, com a versão no título). Não criar tags `build-N` na mão: o número vem da execução do workflow e uma tag manual colidiria com ele.
+2. Reescrever `RELEASE_NOTES.md` com um resumo curto, em português, do que mudou nesta versão (o workflow usa esse arquivo como texto da release). Fazer commit e push na `main`. O GitHub Actions (`.github/workflows/build-windows.yml`) gera o instalador e o portátil e **publica a release automaticamente** (`build-<número da execução>`, com a versão no título). Não criar tags `build-N` na mão: o número vem da execução do workflow e uma tag manual colidiria com ele.
 3. Esperar o workflow terminar e conferir os arquivos da release (`gh api repos/Caiov7003/slz-underground/releases`).
 4. Relatar o resultado em português, dizendo com honestidade o que não foi possível testar (FPS real, Windows real, sons, streams de rádio).
 

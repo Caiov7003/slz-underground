@@ -40,8 +40,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSAO=$(node -p "require('./package.json').version")
+          # Notas da release: resumo da atualização em RELEASE_NOTES.md (mantido a cada versão)
+          { cat RELEASE_NOTES.md 2>/dev/null; echo; echo "Versão portátil (só abrir) e instalador para Windows 64 bits."; } > /tmp/notas.md
           gh release create "build-${GITHUB_RUN_NUMBER}" dist/*.exe \
             --target "${GITHUB_SHA}" \
             --title "SLZ Underground v${VERSAO} - build ${GITHUB_RUN_NUMBER}" \
-            --notes "Versão portátil (só abrir) e instalador para Windows 64 bits." \
+            --notes-file /tmp/notas.md \
             --latest
