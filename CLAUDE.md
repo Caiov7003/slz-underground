@@ -2,9 +2,9 @@
 
 Jogo de corrida 3D noturno em São Luís–MA (Three.js, Electron, GitHub Pages). Somente PC/Windows, teclado, 100% offline no `.exe`.
 
-## Regra permanente: versão e release a cada atualização significativa
+## Regra permanente: versão e release a cada mudança
 
-Sempre que concluir uma atualização significativa (ou um conjunto de melhorias) na `main`:
+Acordado com o usuário: toda vez que mexer em algo (mesmo um ajuste pequeno) na `main`, lançar uma release nova, sem precisar pedir. Só deixa de lançar se o usuário disser explicitamente, naquele pedido, para não lançar. Passos:
 
 1. Incrementar a versão em `package.json` (e `package-lock.json`, se existir): patch para correções, minor para novidades, major para mudanças grandes.
 2. Fazer commit e push na `main`. O GitHub Actions (`.github/workflows/build-windows.yml`) gera o instalador e o portátil e **publica a release automaticamente** (`build-<número da execução>`, com a versão no título). Não criar tags `build-N` na mão: o número vem da execução do workflow e uma tag manual colidiria com ele.
