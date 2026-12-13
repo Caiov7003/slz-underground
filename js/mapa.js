@@ -786,10 +786,10 @@
           const lista = (historico ? baixos : altos.concat(baixos.slice(0, 2))).map((n) => protos.find((p) => p.nome.endsWith(n))).filter(Boolean);
           const pr = lista[Math.floor(aleatorio(0, lista.length)) % lista.length];
           const alvo = historico ? aleatorio(7, 11) : aleatorio(12, alturas[nome] || 24);
-          const sx = THREE.MathUtils.clamp(largura * 1.15 / pr.largura, 0.3, 0.85);
-          const sz = THREE.MathUtils.clamp(fundo * 1.15 / pr.fundo, 0.3, 0.85);
-          const sy = THREE.MathUtils.clamp(alvo / pr.altura, 0.6, 2.3);
-          pr.pov.adicionar(x, z, orientar(x, z), sx, sy, sz);
+          // Escala uniforme no chão (janelas não ficam espremidas) e altura no máximo 1,7x maior
+          const e = THREE.MathUtils.clamp(Math.min(largura * 1.15 / pr.largura, fundo * 1.15 / pr.fundo), 0.3, 0.85);
+          const sy = THREE.MathUtils.clamp(alvo / pr.altura, e * 0.85, e * 1.7);
+          pr.pov.adicionar(x, z, orientar(x, z), e, sy, e);
         } else if (nome === 'Centro Histórico') casarao(x, z, largura, fundo);
         else predio(x, z, largura, aleatorio(7, alturas[nome] || 18), fundo);
       }
@@ -802,9 +802,13 @@
         const comp = larg * 1.5;
         for (let d = comp / 2; d < r.comprimento - comp * 0.3; d += comp) {
           // Cruzamentos ficam com o piso liso procedural
-          if (r.cruzamentos.some((c) => Math.abs(c.s - d) < ruas[c.outra].meia + comp * 0.45)) continue;
+          // A via principal passa reto; só a secundária abre espaço no cruzamento
+          if (r.cruzamentos.some((c) => {
+            const o = ruas[c.outra];
+            return (o.meia > r.meia || (o.meia === r.meia && c.outra < indice)) && Math.abs(c.s - d) < o.meia + comp * 0.5;
+          })) continue;
           pontoNaRua(indice, d, ponto);
-          estrada.pov.adicionar(ponto.x, ponto.z, Math.atan2(ponto.dx, ponto.dz), larg, 1, larg, 0.05 + indice * 0.006);
+          estrada.pov.adicionar(ponto.x, ponto.z, Math.atan2(ponto.dx, ponto.dz), larg, 1, larg, 0.05 + r.meia * 0.006 + indice * 0.0004);
         }
       });
     }
@@ -821,7 +825,8 @@
           const z = ponto.z + ponto.dx * off * lado;
           if (!emTerra(x, z) || consultar(x, z).margem < 4 || !folgaDaPraia(x, z)) continue;
           const pr = baixos[Math.floor(aleatorio(0, baixos.length)) % baixos.length];
-          pr.pov.adicionar(x, z, Math.atan2(ponto.dz * lado, -ponto.dx * lado) + (lado < 0 ? Math.PI : 0), 0.5, aleatorio(0.55, 0.75), 0.5);
+          const e = aleatorio(0.45, 0.55);
+          pr.pov.adicionar(x, z, Math.atan2(ponto.x - x, ponto.z - z), e, e * aleatorio(0.9, 1.3), e);
         }
       }
     }
@@ -1036,16 +1041,16 @@
       molhar(v) {
         for (const m of [M.pista, M.pistaLarga]) {
           m.roughness = THREE.MathUtils.lerp(0.95, 0.14, v);
-          m.metalness = THREE.MathUtils.lerp(0, 0.32, v);
-          m.envMapIntensity = THREE.MathUtils.lerp(0, 1.7, v);
+          m.metalness = THREE.MathUtils.lerp(0, 0.2, v);
+          m.envMapIntensity = THREE.MathUtils.lerp(0, 0.85, v);
           m.color.setScalar(THREE.MathUtils.lerp(1, 0.58, v));
         }
         if (estrada) {
           for (const m of estrada.materiais) {
             m.roughness = THREE.MathUtils.lerp(0.95, 0.14, v);
-            m.metalness = THREE.MathUtils.lerp(0, 0.32, v);
-            m.envMapIntensity = THREE.MathUtils.lerp(0, 1.7, v);
-            m.color.setScalar(THREE.MathUtils.lerp(0.8, 0.5, v));
+            m.metalness = THREE.MathUtils.lerp(0, 0.2, v);
+            m.envMapIntensity = THREE.MathUtils.lerp(0, 0.85, v);
+            m.color.setScalar(THREE.MathUtils.lerp(0.85, 0.6, v));
           }
         }
         M.poca.opacity = 0.28 * (1 + 1.3 * v);
