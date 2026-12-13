@@ -199,9 +199,9 @@
     };
     if (glb) Object.assign(OLHOS, { x: -0.34, y: 1.31, z: 0.04 });
     const P = glb
-      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.115, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 0.95, voZ: -0.4,
+      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.09, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 0.95, voZ: -0.4,
           espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7,
-          painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.16, maosRotX: 0, maosX: 0, maosY: -0.1, maosZ: 0.03 }
+          painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.16, maosRotX: 0.08, maosX: 0, maosY: -0.1, maosZ: 0.04 }
       : { painelY: 1.075, painelH: 0.2, quadroY: 1.285, quadroZ: -0.7, capeloY: 1.215, voX: -0.34, voY: 1.16, voZ: -0.5,
           espelhoY: 1.385, espelhoZ: -0.46, limpY: 1.0, limpZ: -0.9 };
     SLZ.cockpit = { P };
@@ -237,8 +237,8 @@
     const quadro = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2),
       new THREE.MeshBasicMaterial({ map: painel.textura }));
     quadro.position.set(-0.34, P.quadroY, P.quadroZ);
-    quadro.rotation.x = glb ? -0.7 : -0.3;
-    if (glb) quadro.scale.setScalar(0.8);
+    quadro.rotation.x = glb ? -0.75 : -0.3;
+    if (glb) quadro.scale.setScalar(0.66);
     grupo.add(quadro);
 
     // Volante, com as mãos presas ao aro
