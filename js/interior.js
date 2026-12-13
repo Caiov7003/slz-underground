@@ -172,15 +172,42 @@
     // Medidas do cockpit: o carro .glb tem o para-brisa mais inclinado e a base do vidro em y≈1,04
     // (z≈-0,7); o painel fica abaixo disso e o olhar sai por cima, sem tampar o vidro.
     const glb = !!jogador.temModelo;
+    // Modelos 3D da cabine (assets/models): painel, volante e mãos; cada um cai no desenho simples se faltar
+    const DM = (SLZ.modelos && SLZ.modelos.dados) || {};
+    const temDash = glb && !!DM.interior;
+    const temVolante = glb && !!DM.volante;
+    const temMaos = glb && !!DM.maos;
+    // Material da cabine: um pouco de luz própria, já que dentro do carro de noite quase nada ilumina
+    const clarear = (obj, emissivo, cor) => {
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        const antigos = Array.isArray(o.material) ? o.material : [o.material];
+        const novos = antigos.map((m) => {
+          const n = m.clone();
+          n.side = THREE.DoubleSide;
+          if (n.emissive) { n.emissive = new THREE.Color(emissivo); n.emissiveIntensity = 1; }
+          if (cor !== undefined && !n.map) n.color = new THREE.Color(cor);
+          n.metalness = Math.min(n.metalness || 0, 0.2);
+          n.roughness = Math.max(n.roughness === undefined ? 0.8 : n.roughness, 0.6);
+          n.envMap = null;
+          n.userData = {};
+          return n;
+        });
+        o.material = Array.isArray(o.material) ? novos : novos[0];
+        o.frustumCulled = false;
+      });
+    };
     if (glb) Object.assign(OLHOS, { x: -0.34, y: 1.31, z: 0.04 });
     const P = glb
       ? { painelY: 0.99, painelH: 0.15, quadroY: 1.17, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 1.0, voZ: -0.4,
-          espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7 }
+          espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7,
+          painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.16, maosRotX: 0, maosX: 0, maosY: -0.1, maosZ: 0.03 }
       : { painelY: 1.075, painelH: 0.2, quadroY: 1.285, quadroZ: -0.7, capeloY: 1.215, voX: -0.34, voY: 1.16, voZ: -0.5,
           espelhoY: 1.385, espelhoZ: -0.46, limpY: 1.0, limpZ: -0.9 };
+    SLZ.cockpit = { P };
     // Painel de instrumentos, console, portas, teto e colunas
-    bloco(lote, 1.44, P.painelH, 0.36, 0, P.painelY, -0.67, PAINEL);
-    bloco(lote, 0.52, glb ? 0.03 : 0.1, 0.16, -0.34, P.capeloY, -0.6, 0x0e0e14);             // capelo do painel
+    if (!temDash) bloco(lote, 1.44, P.painelH, 0.36, 0, P.painelY, -0.67, PAINEL);
+    if (!temDash) bloco(lote, 0.52, glb ? 0.03 : 0.1, 0.16, -0.34, P.capeloY, -0.6, 0x0e0e14);             // capelo do painel
     bloco(lote, 0.26, 0.28, 0.8, 0, 0.8, -0.12, 0x191922);                   // console central
     bloco(lote, 0.04, 0.4, 1.7, -0.8, 0.82, 0.15, 0x1d1d28);                 // porta esquerda
     bloco(lote, 0.04, 0.4, 1.7, 0.8, 0.82, 0.15, 0x1d1d28);                  // porta direita
@@ -197,6 +224,14 @@
     }
     grupo.add(new THREE.Mesh(lote.geometria(), escuro));
 
+    let dash = null;
+    if (temDash) {
+      dash = DM.interior;
+      clarear(dash, 0x16161e, 0x30303a);
+      dash.position.set(0, P.painelTopo, P.painelZ);
+      grupo.add(dash);
+    }
+
     // Instrumentos
     const painel = criarPainel();
     const quadro = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2),
@@ -209,9 +244,25 @@
     const volante = new THREE.Group();
     volante.position.set(P.voX, P.voY, P.voZ);
     volante.rotation.x = glb ? -0.6 : -0.42;
-    if (glb) volante.scale.setScalar(0.85);
+    if (glb && !temVolante) volante.scale.setScalar(0.85);
     const giroVolante = new THREE.Group();
     volante.add(giroVolante);
+    let maosGrupo = null;
+    if (temVolante) {
+      const vol = DM.volante;
+      clarear(vol, 0x1a1a22, 0x24242c);
+      giroVolante.add(vol);
+    }
+    if (temMaos) {
+      maosGrupo = new THREE.Group();
+      maosGrupo.scale.setScalar(P.maosEsc);
+      maosGrupo.rotation.set(P.maosRotX, Math.PI, 0);
+      maosGrupo.position.set(P.maosX, P.maosY, P.maosZ);
+      clarear(DM.maos, 0x1a110c);
+      DM.maos.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.color.setHex(0xb89a85); if (m.specular) m.specular.setHex(0); m.roughness = 0.9; m.metalness = 0; }); });
+      maosGrupo.add(DM.maos);
+      giroVolante.add(maosGrupo);   // mesmo pivô do volante: as mãos giram junto
+    }
     const aro = new Lote();
     const toro = new THREE.TorusGeometry(0.16, 0.021, 8, 28);
     aro.juntar(toro, new THREE.Matrix4(), 0x111116);
@@ -220,7 +271,7 @@
     const cubo = new THREE.CylinderGeometry(0.05, 0.06, 0.04, 14);
     cubo.rotateX(Math.PI / 2);
     aro.juntar(cubo, new THREE.Matrix4(), 0x20202a);
-    giroVolante.add(new THREE.Mesh(aro.geometria(), escuro));
+    if (!temVolante) giroVolante.add(new THREE.Mesh(aro.geometria(), escuro));
     const pele = new Lote();
     const manga = new Lote();
     const dedos = new THREE.SphereGeometry(1, 8, 6);
@@ -231,8 +282,9 @@
       if (glb) barra(manga, px, [0.03, 0.0], [0.12, -0.08], 0.034, 0.034, 0x1d2a4a);    // antebraço curto
       else barra(manga, px, [0.03, 0.0], [0.17, -0.07], 0.05, 0.05, 0x1d2a4a);           // antebraço
     }
-    giroVolante.add(new THREE.Mesh(pele.geometria(), escuro), new THREE.Mesh(manga.geometria(), escuro));
+    if (!temMaos) giroVolante.add(new THREE.Mesh(pele.geometria(), escuro), new THREE.Mesh(manga.geometria(), escuro));
     jogador.carroceria.add(volante);   // o volante aparece também na terceira pessoa
+    SLZ.cockpit = { P, volante, giroVolante, maosGrupo, quadro };
 
     // Retrovisor interno com um reflexo estilizado da estrada atrás
     const espelhoTex = SLZ.textura(128, 40, (c, w, h) => {

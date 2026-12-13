@@ -13,6 +13,9 @@
     predios: 'assets/models/predios.glb',
     palmeira: 'assets/models/palmeira.glb',
     poste: 'assets/models/poste.glb',
+    interior: 'assets/models/interior.glb',
+    volante: 'assets/models/volante.glb',
+    maos: 'assets/models/maos.glb',
   };
 
   function baixar(url) {
