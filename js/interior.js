@@ -169,9 +169,18 @@
     const escuro = new THREE.MeshLambertMaterial({ vertexColors: true });
     const lote = new Lote();
     const PAINEL = 0x14141c;
+    // Medidas do cockpit: o carro .glb tem o para-brisa mais inclinado e a base do vidro em y≈1,04
+    // (z≈-0,7); o painel fica abaixo disso e o olhar sai por cima, sem tampar o vidro.
+    const glb = !!jogador.temModelo;
+    if (glb) Object.assign(OLHOS, { x: -0.34, y: 1.31, z: 0.04 });
+    const P = glb
+      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.17, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 1.0, voZ: -0.4,
+          espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7 }
+      : { painelY: 1.075, painelH: 0.2, quadroY: 1.285, quadroZ: -0.7, capeloY: 1.215, voX: -0.34, voY: 1.16, voZ: -0.5,
+          espelhoY: 1.385, espelhoZ: -0.46, limpY: 1.0, limpZ: -0.9 };
     // Painel de instrumentos, console, portas, teto e colunas
-    bloco(lote, 1.44, 0.2, 0.36, 0, 1.075, -0.67, PAINEL);
-    bloco(lote, 0.52, 0.1, 0.16, -0.34, 1.215, -0.6, 0x0e0e14);             // capelo do painel
+    bloco(lote, 1.44, P.painelH, 0.36, 0, P.painelY, -0.67, PAINEL);
+    bloco(lote, 0.52, glb ? 0.03 : 0.1, 0.16, -0.34, P.capeloY, -0.6, 0x0e0e14);             // capelo do painel
     bloco(lote, 0.26, 0.28, 0.8, 0, 0.8, -0.12, 0x191922);                   // console central
     bloco(lote, 0.04, 0.4, 1.7, -0.8, 0.82, 0.15, 0x1d1d28);                 // porta esquerda
     bloco(lote, 0.04, 0.4, 1.7, 0.8, 0.82, 0.15, 0x1d1d28);                  // porta direita
@@ -192,14 +201,15 @@
     const painel = criarPainel();
     const quadro = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2),
       new THREE.MeshBasicMaterial({ map: painel.textura }));
-    quadro.position.set(-0.34, 1.285, -0.7);
-    quadro.rotation.x = -0.3;
+    quadro.position.set(-0.34, P.quadroY, P.quadroZ);
+    quadro.rotation.x = glb ? -0.5 : -0.3;
     grupo.add(quadro);
 
     // Volante, com as mãos presas ao aro
     const volante = new THREE.Group();
-    volante.position.set(-0.34, 1.16, -0.5);
-    volante.rotation.x = -0.42;
+    volante.position.set(P.voX, P.voY, P.voZ);
+    volante.rotation.x = glb ? -0.6 : -0.42;
+    if (glb) volante.scale.setScalar(0.85);
     const giroVolante = new THREE.Group();
     volante.add(giroVolante);
     const aro = new Lote();
@@ -218,7 +228,8 @@
       const px = lado * 0.158;
       pele.juntar(dedos, matriz(px, 0.015, 0.012, 0, 0.042, 0.05, 0.036), 0xc58b64);   // mão por cima do aro
       pele.juntar(dedos, matriz(px, -0.025, 0.0, 0, 0.034, 0.03, 0.03), 0xb67a54);     // polegar
-      barra(manga, px, [0.03, 0.0], [0.17, -0.07], 0.05, 0.05, 0x1d2a4a);                // antebraço
+      if (glb) barra(manga, px, [0.03, 0.0], [0.12, -0.08], 0.034, 0.034, 0x1d2a4a);    // antebraço curto
+      else barra(manga, px, [0.03, 0.0], [0.17, -0.07], 0.05, 0.05, 0x1d2a4a);           // antebraço
     }
     giroVolante.add(new THREE.Mesh(pele.geometria(), escuro), new THREE.Mesh(manga.geometria(), escuro));
     jogador.carroceria.add(volante);   // o volante aparece também na terceira pessoa
@@ -239,7 +250,7 @@
       c.fillRect(0, 26, w, 2);
     });
     const espelho = new THREE.Group();
-    espelho.position.set(0, 1.385, -0.46);
+    espelho.position.set(0, P.espelhoY, P.espelhoZ);
     const caixaEsp = new Lote();
     bloco(caixaEsp, 0.3, 0.085, 0.03, 0, 0, 0, 0x101015);
     bloco(caixaEsp, 0.02, 0.06, 0.02, 0, 0.07, -0.01, 0x101015);
@@ -248,12 +259,13 @@
     vidro.position.z = 0.017;
     espelho.add(vidro);
     espelho.rotation.y = -0.18;
+    if (glb) espelho.scale.setScalar(0.55);
     grupo.add(espelho);
 
     // Limpadores (descansam na base do vidro e sobem ao chover)
     const limpadores = [-0.5, 0.12].map((x) => {
       const pivo = new THREE.Group();
-      pivo.position.set(x, 1.0, -0.9);
+      pivo.position.set(x, P.limpY, P.limpZ);
       pivo.rotation.x = -0.69;                  // deitado sobre o para-brisa
       const haste = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.012, 0.022).translate(0.29, 0.012, 0),
         new THREE.MeshLambertMaterial({ color: 0x08080c }));
