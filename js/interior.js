@@ -199,7 +199,7 @@
     };
     if (glb) Object.assign(OLHOS, { x: -0.34, y: 1.31, z: 0.04 });
     const P = glb
-      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.17, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 1.0, voZ: -0.4,
+      ? { painelY: 0.99, painelH: 0.15, quadroY: 1.115, quadroZ: -0.6, capeloY: 1.25, voX: -0.34, voY: 0.95, voZ: -0.4,
           espelhoY: 1.31, espelhoZ: -0.3, limpY: 1.06, limpZ: -0.7,
           painelTopo: 1.05, painelZ: -0.62, maosEsc: 0.16, maosRotX: 0, maosX: 0, maosY: -0.1, maosZ: 0.03 }
       : { painelY: 1.075, painelH: 0.2, quadroY: 1.285, quadroZ: -0.7, capeloY: 1.215, voX: -0.34, voY: 1.16, voZ: -0.5,
@@ -227,7 +227,7 @@
     let dash = null;
     if (temDash) {
       dash = DM.interior;
-      clarear(dash, 0x16161e, 0x30303a);
+      clarear(dash, 0x07070b, 0x1c1c24);
       dash.position.set(0, P.painelTopo, P.painelZ);
       grupo.add(dash);
     }
@@ -237,7 +237,8 @@
     const quadro = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2),
       new THREE.MeshBasicMaterial({ map: painel.textura }));
     quadro.position.set(-0.34, P.quadroY, P.quadroZ);
-    quadro.rotation.x = glb ? -0.5 : -0.3;
+    quadro.rotation.x = glb ? -0.7 : -0.3;
+    if (glb) quadro.scale.setScalar(0.8);
     grupo.add(quadro);
 
     // Volante, com as mãos presas ao aro
@@ -250,7 +251,7 @@
     let maosGrupo = null;
     if (temVolante) {
       const vol = DM.volante;
-      clarear(vol, 0x1a1a22, 0x24242c);
+      clarear(vol, 0x08080c, 0x24242c);
       giroVolante.add(vol);
     }
     if (temMaos) {
