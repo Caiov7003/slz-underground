@@ -120,6 +120,9 @@ window.SLZ_iniciar = function () {
     tempo: 0,
     camera: 'terceira',  // 'terceira' | 'interna' (tecla C)
     pertoOficina: false,
+    tutorial: false,     // Pista de Teste: sem trânsito, com dicas na tela
+    slow: 0,             // câmera lenta restante (s, tempo real)
+    cdSlow: 0,           // espera até a próxima câmera lenta
   };
 
   // Ponto de largada: Av. Litorânea, na altura de São Marcos, sentido leste
@@ -153,6 +156,8 @@ window.SLZ_iniciar = function () {
     el('hud').hidden = modo !== 'correndo' && modo !== 'pausado';
     el('tela-mapa').hidden = modo !== 'mapa';
     el('tela-oficina').hidden = modo !== 'oficina';
+    el('tutorial').hidden = !(estado.tutorial && (modo === 'correndo' || modo === 'pausado'));
+    if (modo !== 'correndo') estado.slow = 0;
     if (modo !== 'correndo') {
       el('aviso-oficina').hidden = true;
       estado.pertoOficina = false;
@@ -164,10 +169,36 @@ window.SLZ_iniciar = function () {
     if (document.activeElement) document.activeElement.blur();
   }
 
-  function correr() {
+  /* ---------- Pista de Teste (tutorial) ---------- */
+  const PASSOS = [
+    { teclas: ['KeyW', 'ArrowUp'], texto: '<kbd>W</kbd> / <kbd>↑</kbd> acelerar' },
+    { teclas: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], texto: '<kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> esterçar' },
+    { teclas: ['KeyS', 'ArrowDown'], texto: '<kbd>S</kbd> / <kbd>↓</kbd> frear e dar ré' },
+    { teclas: ['Space'], texto: '<kbd>Espaço</kbd> freio de mão (drift)' },
+    { teclas: ['ShiftLeft', 'ShiftRight'], texto: '<kbd>Shift</kbd> nitro' },
+    { teclas: ['KeyC'], texto: '<kbd>C</kbd> câmera 1ª / 3ª pessoa' },
+    { teclas: ['KeyR'], texto: '<kbd>R</kbd> trocar a rádio (<kbd>+</kbd> <kbd>−</kbd> volume)' },
+    { teclas: ['KeyM'], texto: '<kbd>M</kbd> abrir o mapa / GPS' },
+  ];
+  const feitos = new Set();
+  function montarTutorial() {
+    feitos.clear();
+    el('tutorial-lista').innerHTML = PASSOS.map((p) => `<li>${p.texto}</li>`).join('');
+  }
+  function progressoTutorial(codigo) {
+    PASSOS.forEach((p, i) => {
+      if (feitos.has(i) || !p.teclas.includes(codigo)) return;
+      feitos.add(i);
+      el('tutorial-lista').children[i].classList.add('feito');
+    });
+  }
+
+  function correr(tutorial = false) {
+    estado.tutorial = tutorial === true;
     posicionarNaLargada();
     transito.reiniciar(estado.x, estado.z);
-    transito.visivel(true);
+    transito.visivel(!estado.tutorial);
+    if (estado.tutorial) montarTutorial();
     efeitos.visivel(true);
     mudarModo('correndo');
     hud.atualizar(0, estado, transito.carros, true, gps);
@@ -314,6 +345,7 @@ window.SLZ_iniciar = function () {
     tempoChegada = 0;
     el('chegada').hidden = true;
     document.body.classList.remove('nitro-ativo');
+    estado.tutorial = false;
     mudarModo('menu');
   }
 
@@ -325,7 +357,9 @@ window.SLZ_iniciar = function () {
     window.close();
   }
 
-  el('botao-correr').addEventListener('click', correr);
+  el('botao-correr').addEventListener('click', () => correr(false));
+  el('botao-tutorial').addEventListener('click', () => correr(true));
+  el('tutorial-sair').addEventListener('click', irAoMenu);
   el('botao-sair').addEventListener('click', sair);
   el('botao-voltar').addEventListener('click', irAoMenu);
   el('botao-continuar').addEventListener('click', () => mudarModo('correndo'));
@@ -432,6 +466,7 @@ window.SLZ_iniciar = function () {
       return;
     }
     if (e.target.tagName === 'INPUT' && e.target.type === 'url') return; // digitando
+    if (estado.tutorial && estado.modo === 'correndo') progressoTutorial(e.code);
 
     // Rádio e som funcionam em qualquer tela
     if (e.code === 'KeyR' && !e.ctrlKey) {
@@ -610,6 +645,7 @@ window.SLZ_iniciar = function () {
   // Cada veículo vira uma fileira de círculos (o ônibus usa mais)
   const MEUS = { raio: 1.0, pontos: [-1.05, 1.05] };
   function colidirComTransito(dt) {
+    if (estado.tutorial) return;
     for (const c of transito.carros) {
       const alcance = c.modelo.meio + 4;
       if (Math.abs(c.x - estado.x) > alcance || Math.abs(c.z - estado.z) > alcance) continue;
@@ -653,9 +689,15 @@ window.SLZ_iniciar = function () {
     }
   }
 
+  const SLOW_DURACAO = 1.2;
   function bater(forca) {
     if (estado.protecao > 0) return;
     estado.protecao = 0.6;
+    // Batida forte (>140 km/h): câmera lenta curta, com espera de 15 s entre uma e outra
+    if (estado.modo === 'correndo' && estado.cdSlow <= 0 && Math.abs(estado.velocidade) * 3.6 > 140) {
+      estado.slow = SLOW_DURACAO;
+      estado.cdSlow = 15;
+    }
     estado.tremor = Math.max(estado.tremor, forca);
     estado.batidas++;
     estado.nitroAtivo = false;
@@ -780,7 +822,7 @@ window.SLZ_iniciar = function () {
       // Passos pequenos: a física não atravessa carros nem bordas
       const partes = Math.ceil(dt / (1 / 120));
       for (let i = 0; i < partes; i++) atualizarFisica(dt / partes);
-      transito.atualizar(dt, estado.x, estado.z);
+      if (!estado.tutorial) transito.atualizar(dt, estado.x, estado.z);
       animarCarro(dt);
       rastros.atualizar(dt, carro, estado.velocidade, estado.nitroAtivo);
       if (estado.camera === 'interna') cameraInterna(dt);
@@ -789,7 +831,7 @@ window.SLZ_iniciar = function () {
       if (gps.atualizar(dt, estado.x, estado.z, estado.tempo)) chegou();
       if (tempoChegada > 0 && (tempoChegada -= dt) <= 0) el('chegada').hidden = true;
       SLZ.audio.carro(estado.velocidade, apertada('KeyW', 'ArrowUp'), estado.nitroAtivo, estado.drift, true);
-      hud.atualizar(dt, estado, transito.carros, false, gps);
+      hud.atualizar(dt, estado, estado.tutorial ? [] : transito.carros, false, gps);
     } else if (estado.modo === 'menu' || estado.modo === 'saiu') {
       cameraMenu(dt);
     } else if (estado.modo === 'oficina') {
@@ -826,7 +868,26 @@ window.SLZ_iniciar = function () {
     requestAnimationFrame(quadro);
     const real = relogio.getDelta();
     if (estado.modo === 'correndo') vigiarDesempenho(real);
-    passo(Math.min(real, 0.05));
+    // Câmera lenta: o tempo do jogo desacelera e volta ao normal; a câmera chega perto, inclina e treme
+    let k = 0;
+    let escala = 1;
+    if (estado.slow > 0) {
+      estado.slow = Math.max(0, estado.slow - real);
+      const t = 1 - estado.slow / SLOW_DURACAO;       // 0 → 1
+      escala = 0.2 + 0.8 * t * t;
+      k = 1 - t;
+    }
+    estado.cdSlow = Math.max(0, estado.cdSlow - real);
+    passo(Math.min(real, 0.05) * escala);
+    if (k > 0 || camera.zoom !== 1) {
+      camera.zoom = 1 + 0.22 * k;
+      camera.updateProjectionMatrix();
+      if (k > 0) {
+        camera.rotateZ(0.07 * k + (Math.random() - 0.5) * 0.012 * k);
+        camera.position.x += (Math.random() - 0.5) * 0.06 * k;
+        camera.position.z += (Math.random() - 0.5) * 0.06 * k;
+      }
+    }
     camera.position.y += SLZ.relevo.altura(camera.position.x, camera.position.z); // relevo
     mundo.atualizar(camera.position, estado.tempo, camera, real);
     renderizador.render(cena, camera);

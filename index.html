@@ -71,6 +71,7 @@
 
     <nav class="coluna">
       <button id="botao-correr" class="botao principal" type="button">Correr</button>
+      <button id="botao-tutorial" class="botao" type="button">Pista de Teste (Tutorial)</button>
       <button id="botao-som-menu" class="botao" type="button">Som e rádio</button>
       <button id="botao-sair" class="botao" type="button">Sair do jogo</button>
       <p id="aviso-erro" hidden></p>
@@ -112,6 +113,12 @@
   </div>
 
   <!-- Aviso de proximidade da Garage SLZ -->
+  <aside id="tutorial" class="tutorial" hidden>
+    <h2>Pista de Teste</h2>
+    <p class="tutorial-sub">Reta ampla, sem trânsito. Teste cada comando:</p>
+    <ul id="tutorial-lista"></ul>
+    <button id="tutorial-sair" class="botao" type="button">Sair da pista de teste</button>
+  </aside>
   <div id="aviso-oficina" class="aviso-oficina" hidden>Garage SLZ · pressione <kbd>E</kbd> para entrar</div>
 
   <!-- Garage SLZ: oficina de tuning -->
